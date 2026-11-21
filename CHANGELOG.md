@@ -18,6 +18,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B2-01 (MEDIUM, console).
 
 ### Changed
+- `queue:work --max-attempts` is at most 1 000 000 (`WorkerOptions::MAX_ATTEMPTS`), the most attempts the queue codec reads; a higher limit could never be reached.
 - `queue:work` dead-letters, without handling it again, a delivery whose attempts were all spent by workers that stopped while handling it (a crash, a kill, memory exhaustion): it would stop every next worker too.
 - `queue:work --queue` refuses a name outside the contracts' `QUEUE_NAME_PATTERN` as a usage error (exit 64), not on the first read (exit 1), which a supervisor would restart again and again.
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.

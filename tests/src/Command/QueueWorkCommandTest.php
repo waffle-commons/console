@@ -441,6 +441,10 @@ final class QueueWorkCommandTest extends AbstractTestCase
             '--queue must keep to letters, digits, ".", "_" and "-" (at most 200).',
         ];
         yield 'a back-off over an hour' => [['--backoff=3601'], '--backoff must be between 0 and 3600, 3601 given.'];
+        yield 'more attempts than a queue keeps' => [
+            ['--max-attempts=1000001'],
+            '--max-attempts must be between 1 and 1000000, 1000001 given.',
+        ];
     }
 
     /**

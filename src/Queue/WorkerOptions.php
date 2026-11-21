@@ -28,6 +28,12 @@ final class WorkerOptions
     public const int DEFAULT_MAX_MESSAGES = 1000;
     public const int DEFAULT_MEMORY_LIMIT_MB = 128;
     public const int DEFAULT_MAX_ATTEMPTS = 3;
+
+    /**
+     * The most deliveries a message may be given: the queue codec reads more attempts than this as a forged
+     * entry (the Redis Streams driver's EnvelopeCodec::MAX_ATTEMPTS), so a higher limit could never be reached.
+     */
+    public const int MAX_ATTEMPTS = 1_000_000;
     public const int DEFAULT_BACKOFF_SECONDS = 5;
     public const int DEFAULT_WAIT_MS = 1000;
 
@@ -82,7 +88,7 @@ final class WorkerOptions
         },
         public private(set) int $maxAttempts = self::DEFAULT_MAX_ATTEMPTS {
             set(int $value) {
-                $this->maxAttempts = self::within($value, 1, null, 'max-attempts');
+                $this->maxAttempts = self::within($value, 1, self::MAX_ATTEMPTS, 'max-attempts');
             }
         },
         public private(set) int $backoffSeconds = self::DEFAULT_BACKOFF_SECONDS {
