@@ -124,6 +124,15 @@ final class WorkerOptions
     }
 
     /**
+     * Whether `$envelope` comes back with all its allowed deliveries already failed: each of them stopped a
+     * worker (a crash, a kill, memory exhaustion) before it could be settled.
+     */
+    public function spent(Envelope $envelope): bool
+    {
+        return $envelope->attempts >= $this->maxAttempts;
+    }
+
+    /**
      * Whether a failed delivery of `$envelope` was the last one allowed.
      */
     public function exhausts(Envelope $envelope): bool

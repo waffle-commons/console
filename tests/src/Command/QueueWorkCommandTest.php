@@ -191,6 +191,39 @@ final class QueueWorkCommandTest extends AbstractTestCase
         );
     }
 
+    /**
+     * A delivery whose attempts are already spent comes back only because each of its deliveries stopped a
+     * worker (a crash, a kill, memory exhaustion): it is dead-lettered without being handled again, or it
+     * would stop every worker in turn, for ever.
+     */
+    public function testADeliveryWhoseAttemptsWereSpentByCrashesIsDeadLetteredUnhandled(): void
+    {
+        $envelope = $this->envelope('killer', attempts: 3);
+        $consumer = new ScriptedConsumer([$envelope->withReceipt('1-0')]);
+        $handled = 0;
+        $handler = new CallbackHandler(Ping::class, static function () use (&$handled): void {
+            ++$handled;
+        });
+        $logger = new RecordingLogger();
+
+        $exit = $this->work($this->command($consumer, [$handler], $logger), '--max-messages=1', '--max-attempts=3');
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertSame(0, $handled, 'It is not handled again.');
+        static::assertCount(1, $this->failed->stored);
+        $kept = $this->failed->stored[0] ?? static::fail('Nothing was dead-lettered.');
+        static::assertSame(3, $kept[0]->attempts);
+        static::assertStringStartsWith('Each of its 3 deliveries stopped the worker', $kept[1]);
+        static::assertSame(
+            ['1-0'],
+            array_map(static fn(Envelope $acknowledged): ?string => $acknowledged->receipt, $consumer->acknowledged),
+        );
+        static::assertContains(
+            ['error', 'queue:work gave up on a message: it is in the dead-letter store.'],
+            $logger->records,
+        );
+    }
+
     public function testAMessageWithoutAHandlerFailsLikeAnyOtherDelivery(): void
     {
         $consumer = new ScriptedConsumer([new Envelope('stray', new Pong(), 'default', new DateTimeImmutable())]);

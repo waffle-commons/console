@@ -204,6 +204,12 @@ final readonly class QueueWorkCommand extends AbstractCommand
         $span->setAttribute('messaging.message.id', $envelope->id);
 
         try {
+            if ($options->spent($envelope)) {
+                $this->giveUpUnhandled($envelope, $output);
+
+                return;
+            }
+
             $failure = $this->handle($envelope, $handlers);
             if ($failure === null) {
                 $this->consumer->acknowledge($envelope);
@@ -300,6 +306,36 @@ final readonly class QueueWorkCommand extends AbstractCommand
             $envelope->id,
             $envelope->message::class,
             $delay,
+            $reason,
+        ));
+    }
+
+    /**
+     * Dead-letters a delivery whose attempts were all spent by workers that stopped while handling it,
+     * without handling it again: it would stop this worker too, and every next one, for ever.
+     *
+     * @throws QueueExceptionInterface When the queue or the dead-letter store cannot take it.
+     */
+    private function giveUpUnhandled(Envelope $envelope, OutputInterface $output): void
+    {
+        $reason = sprintf(
+            'Each of its %d deliveries stopped the worker before it was settled (a crash, a kill or memory exhaustion): given up without handling it again.',
+            $envelope->attempts,
+        );
+        // Stored before it is acknowledged: if the store fails, the message stays on the queue.
+        $this->failed->store($envelope, $reason);
+        $this->consumer->acknowledge($envelope);
+        $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', [
+            'id' => $envelope->id,
+            'message' => $envelope->message::class,
+            'queue' => $envelope->queue,
+            'attempt' => $envelope->attempts,
+        ]);
+        $output->writeLine(sprintf(
+            '  failed   %s %s after %d attempt(s): %s',
+            $envelope->id,
+            $envelope->message::class,
+            $envelope->attempts,
             $reason,
         ));
     }
