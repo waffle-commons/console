@@ -88,6 +88,34 @@ final class QueueFailedCommandTest extends AbstractTestCase
         static::assertSame(['2 dead letter(s) removed.'], array_column($output->lines(), 0));
     }
 
+    /**
+     * The verbosity flags the application reads are passed on to every command: they are accepted here.
+     *
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function verbosityFlags(): iterable
+    {
+        foreach (['-v', '-vv', '-vvv', '--verbose', '--very-verbose', '--debug', '--quiet'] as $flag) {
+            yield $flag => [[$flag]];
+        }
+
+        yield 'with a purge' => [['--purge', '-v']];
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    #[DataProvider('verbosityFlags')]
+    public function testAcceptsTheApplicationsVerbosityFlags(array $arguments): void
+    {
+        $output = new NullOutput();
+
+        $exit = new QueueFailedCommand(self::store())->execute(new ArgvInput($arguments), $output);
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertSame([], $output->errors());
+    }
+
     public function testAnEmptyStoreIsReported(): void
     {
         $output = new NullOutput();
@@ -110,6 +138,7 @@ final class QueueFailedCommandTest extends AbstractTestCase
         yield 'a purge with a value' => [['--purge=no'], '--purge takes no value.'];
         yield 'a bare limit' => [['--limit'], '--limit needs a value: --limit=<n>.'];
         yield 'an unknown option' => [['--purg'], 'Unknown option --purg.'];
+        yield 'an unknown short option' => [['-x'], 'Unknown option -x.'];
     }
 
     /**

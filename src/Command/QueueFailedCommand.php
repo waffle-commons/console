@@ -43,8 +43,22 @@ final readonly class QueueFailedCommand extends AbstractCommand
 
     public const int MAX_LIMIT = 1000;
 
-    /** The options the command reads; any other is a usage error. */
-    private const array OPTIONS = ['limit', 'remove', 'purge'];
+    /**
+     * The options the command reads, plus the verbosity flags the application reads before dispatch and
+     * passes on to every command; any other is a usage error.
+     */
+    private const array OPTIONS = [
+        'limit',
+        'remove',
+        'purge',
+        'v',
+        'vv',
+        'vvv',
+        'verbose',
+        'very-verbose',
+        'debug',
+        'quiet',
+    ];
 
     private const string TIME_FORMAT = 'Y-m-d H:i:s';
 
@@ -193,7 +207,10 @@ final readonly class QueueFailedCommand extends AbstractCommand
     {
         foreach ($input->getOptions() as $name => $value) {
             if (!in_array($name, self::OPTIONS, true)) {
-                throw new InvalidArgumentException(sprintf('Unknown option --%s.', $name), $name);
+                throw new InvalidArgumentException(
+                    sprintf('Unknown option %s%s.', strlen($name) === 1 ? '-' : '--', $name),
+                    $name,
+                );
             }
 
             if ($name === 'purge' && $value !== true) {
