@@ -13,6 +13,7 @@ use Waffle\Commons\Contracts\Queue\QueueDispatcherInterface;
 use function filter_var;
 use function is_int;
 use function min;
+use function preg_match;
 use function sprintf;
 
 /**
@@ -55,6 +56,15 @@ final class WorkerOptions
             set(string $value) {
                 if ($value === '') {
                     throw new InvalidArgumentException('--queue must name a queue.', 'queue');
+                }
+
+                // Refused here, as a usage error, rather than by the driver on the first read: a supervisor
+                // would restart a worker that failed, again and again.
+                if (preg_match(QueueDispatcherInterface::QUEUE_NAME_PATTERN, $value) !== 1) {
+                    throw new InvalidArgumentException(
+                        '--queue must keep to letters, digits, ".", "_" and "-" (at most 200).',
+                        'queue',
+                    );
                 }
 
                 $this->queue = $value;

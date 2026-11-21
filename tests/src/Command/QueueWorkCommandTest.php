@@ -403,6 +403,10 @@ final class QueueWorkCommandTest extends AbstractTestCase
         ];
         yield 'an option without its value' => [['--queue'], '--queue needs a value: --queue=<value>.'];
         yield 'an empty queue name' => [['--queue='], '--queue must name a queue.'];
+        yield 'a queue name no driver accepts' => [
+            ['--queue=mail:high'],
+            '--queue must keep to letters, digits, ".", "_" and "-" (at most 200).',
+        ];
         yield 'a back-off over an hour' => [['--backoff=3601'], '--backoff must be between 0 and 3600, 3601 given.'];
     }
 
