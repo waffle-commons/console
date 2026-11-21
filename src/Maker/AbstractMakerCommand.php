@@ -8,6 +8,8 @@ use Waffle\Commons\Console\Command\AbstractCommand;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Utils\File\AtomicFile;
+use Waffle\Commons\Utils\File\PhpLint;
 use Waffle\Commons\Utils\Service\ClassParser;
 
 /**
@@ -247,54 +249,25 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
             throw new \RuntimeException("Target file already exists: {$filepath}. Use --force (-f) to overwrite.");
         }
 
-        // Atomic writing using temp file and rename (Anti-OWASP A05:2021); the
-        // unpredictable suffix avoids a guessable temp path (DX-01).
-        $tmpFile = $filepath . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        if (file_put_contents($tmpFile, $content) === false) {
-            throw new \RuntimeException("Failed to write to temporary file: {$tmpFile}");
-        }
+        // Whole or not at all (utils' AtomicFile: an unpredictable temporary name, removed on failure), and
+        // generated PHP is linted out of process before it is ever placed at its final path.
+        $lintFailed = false;
+        $verify = $lintAsPhp
+            ? static function (string $temporary) use (&$lintFailed): bool {
+                $lintFailed = !PhpLint::passes($temporary);
 
-        if ($lintAsPhp && !$this->hasValidSyntax($tmpFile)) {
-            unlink($tmpFile);
+                return !$lintFailed;
+            }
+            : null;
+        if (!AtomicFile::write($filepath, $content, verify: $verify)) {
             throw new \RuntimeException(
-                "Generated content for {$filepath} failed a PHP syntax check; refusing to write it.",
+                $lintFailed
+                    ? "Generated content for {$filepath} failed a PHP syntax check; refusing to write it."
+                    : "Failed to write {$filepath} atomically.",
             );
         }
 
-        if (!rename($tmpFile, $filepath)) {
-            unlink($tmpFile);
-            throw new \RuntimeException("Failed to atomically rename {$tmpFile} to {$filepath}");
-        }
-
         $output->writeLine("[SUCCESS] File successfully generated: {$filepath}");
-    }
-
-    /**
-     * Lints generated PHP via `php -l` before it is ever placed at its final
-     * path — a defense-in-depth backstop (codegen-injection hardening) behind
-     * whatever identifier/type-hint grammars individual generators enforce.
-     * Runs out-of-process (no shell involved: the command is passed as an
-     * array) so a syntax error is caught even if a generator's own validation
-     * has a gap.
-     */
-    private function hasValidSyntax(string $path): bool
-    {
-        $pipes = [];
-        $process = proc_open([PHP_BINARY, '-l', $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-
-        if ($process === false) {
-            throw new \RuntimeException('Failed to spawn the PHP syntax checker.');
-        }
-
-        // Must drain every pipe before closing it: an unread pipe can make the
-        // child receive SIGPIPE while writing its "No syntax errors" message,
-        // turning a genuinely valid file into a false-positive lint failure.
-        foreach ($pipes as $pipe) {
-            stream_get_contents($pipe);
-            fclose($pipe);
-        }
-
-        return proc_close($process) === 0;
     }
 
     /**

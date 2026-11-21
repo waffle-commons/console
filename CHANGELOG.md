@@ -18,6 +18,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B2-01 (MEDIUM, console).
 
 ### Changed
+- The Maker writes through utils' `AtomicFile` and lints with `PhpLint` (the shared copies of what it did by hand).
 - `queue:work --max-attempts` is at most 1 000 000 (`WorkerOptions::MAX_ATTEMPTS`), the most attempts the queue codec reads; a higher limit could never be reached.
 - `queue:work` dead-letters, without handling it again, a delivery whose attempts were all spent by workers that stopped while handling it (a crash, a kill, memory exhaustion): it would stop every next worker too.
 - `queue:work --queue` refuses a name outside the contracts' `QUEUE_NAME_PATTERN` as a usage error (exit 64), not on the first read (exit 1), which a supervisor would restart again and again.
