@@ -15,6 +15,7 @@ use Waffle\Commons\Contracts\Queue\FailedMessageStoreInterface;
 
 use function count;
 use function filter_var;
+use function in_array;
 use function is_int;
 use function max;
 use function sprintf;
@@ -26,7 +27,11 @@ use function strlen;
  *
  * It receives the dead-letter store as a contract; the application wires the concrete
  * `waffle-commons/queue` store in its `bin/waffle`. A dead letter is shown by its id, queue, message class,
- * attempts, failure time and reason, never by its payload: the message contents stay in the store.
+ * attempts, failure time and reason, never by its payload: the message contents stay in the store. The
+ * reason is the handler's exception (class and message), so it shows whatever that message says.
+ *
+ * --purge lists, then removes those ids one by one: a message that fails again in between loses its newer
+ * record too. Run it with the workers stopped when that matters.
  */
 #[WorkerSafe(
     scope: 'cli',
@@ -37,6 +42,9 @@ final readonly class QueueFailedCommand extends AbstractCommand
     public const int DEFAULT_LIMIT = 50;
 
     public const int MAX_LIMIT = 1000;
+
+    /** The options the command reads; any other is a usage error. */
+    private const array OPTIONS = ['limit', 'remove', 'purge'];
 
     private const string TIME_FORMAT = 'Y-m-d H:i:s';
 
@@ -65,8 +73,9 @@ final readonly class QueueFailedCommand extends AbstractCommand
         return (
             "Lists the dead letters, oldest first, at most --limit of them (50 by default):\n"
             . "their id, queue, message class, attempts, failure time and reason, never their payload.\n"
+            . "The reason is the handler's exception message, so it shows whatever that message says.\n"
             . "--remove=<id> removes one dead letter; --purge removes those the listing would show.\n"
-            . 'The store also trims every dead letter past its retention window on its own.'
+            . 'The store also trims dead letters past its retention window, each time a message fails.'
         );
     }
 
@@ -80,6 +89,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
+            self::knownOptions($input);
             $limit = self::limit($input);
             $remove = self::remove($input);
             if ($remove !== null && $input->hasOption('purge')) {
@@ -93,8 +103,9 @@ final readonly class QueueFailedCommand extends AbstractCommand
 
         try {
             if ($remove !== null) {
+                // The store's remove() says nothing about an id it never held: so neither does this.
                 $this->failed->remove($remove);
-                $output->writeLine(sprintf('Dead letter %s removed.', $remove));
+                $output->writeLine(sprintf('Dead letter %s removed, if the store held it.', $remove));
 
                 return ExitCode::SUCCESS->value;
             }
@@ -173,10 +184,33 @@ final readonly class QueueFailedCommand extends AbstractCommand
     }
 
     /**
+     * Only --limit, --remove and --purge: a typo such as `--purg` must not fall back to a listing, and
+     * --purge takes no value (`--purge=no` would otherwise purge).
+     *
+     * @throws InvalidArgumentException When an option is unknown, or --purge carries a value.
+     */
+    private static function knownOptions(InputInterface $input): void
+    {
+        foreach ($input->getOptions() as $name => $value) {
+            if (!in_array($name, self::OPTIONS, true)) {
+                throw new InvalidArgumentException(sprintf('Unknown option --%s.', $name), $name);
+            }
+
+            if ($name === 'purge' && $value !== true) {
+                throw new InvalidArgumentException('--purge takes no value.', 'purge');
+            }
+        }
+    }
+
+    /**
      * @throws InvalidArgumentException When --limit is not a whole number between 1 and the maximum.
      */
     private static function limit(InputInterface $input): int
     {
+        if ($input->hasOption('limit') && $input->getOption('limit') === null) {
+            throw new InvalidArgumentException('--limit needs a value: --limit=<n>.', 'limit');
+        }
+
         $value = $input->getOption('limit');
         if ($value === null) {
             return self::DEFAULT_LIMIT;

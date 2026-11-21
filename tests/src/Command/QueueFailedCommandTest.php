@@ -73,7 +73,7 @@ final class QueueFailedCommandTest extends AbstractTestCase
 
         static::assertSame(ExitCode::SUCCESS->value, $exit);
         static::assertSame(['msg-1'], $store->removed);
-        static::assertSame(['Dead letter msg-1 removed.'], array_column($output->lines(), 0));
+        static::assertSame(['Dead letter msg-1 removed, if the store held it.'], array_column($output->lines(), 0));
     }
 
     public function testPurgesTheDeadLettersItLists(): void
@@ -107,6 +107,9 @@ final class QueueFailedCommandTest extends AbstractTestCase
         yield 'a limit out of range' => [['--limit=0'], '--limit must be between 1 and 1000, 0 given.'];
         yield 'a remove without an id' => [['--remove'], '--remove needs a value: --remove=<id>.'];
         yield 'remove and purge together' => [['--remove=msg-1', '--purge'], 'Use --remove=<id> or --purge, not both.'];
+        yield 'a purge with a value' => [['--purge=no'], '--purge takes no value.'];
+        yield 'a bare limit' => [['--limit'], '--limit needs a value: --limit=<n>.'];
+        yield 'an unknown option' => [['--purg'], 'Unknown option --purg.'];
     }
 
     /**
