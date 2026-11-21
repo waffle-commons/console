@@ -7,10 +7,14 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ## [Unreleased]
 
+### Added
+- `queue:failed` (`QueueFailedCommand`): lists the dead letters without their payload, removes one (`--remove=<id>`) or purges those it lists (`--purge`).
+
 ### Security
 - S-B1-02 (MEDIUM, queue).
 - S-B1-07 (LOW, queue).
 - S-B1-08 (LOW, queue).
+- S-B2-09 (LOW, console).
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
