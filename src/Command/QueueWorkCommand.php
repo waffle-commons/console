@@ -311,15 +311,16 @@ final readonly class QueueWorkCommand extends AbstractCommand
     }
 
     /**
-     * Dead-letters a delivery whose attempts were all spent by workers that stopped while handling it,
-     * without handling it again: it would stop this worker too, and every next one, for ever.
+     * Dead-letters, without handling it again, a delivery that comes back with its attempts spent: its last
+     * delivery was never settled, because a worker stopped while holding it or held it longer than the claim
+     * idle time. Handled again, a message that kills its worker would stop every next one, for ever.
      *
      * @throws QueueExceptionInterface When the queue or the dead-letter store cannot take it.
      */
     private function giveUpUnhandled(Envelope $envelope, OutputInterface $output): void
     {
         $reason = sprintf(
-            'Each of its %d deliveries stopped the worker before it was settled (a crash, a kill or memory exhaustion): given up without handling it again.',
+            'Its %d allowed deliveries are spent and the last was never settled: a worker stopped while holding it (a crash, a kill, memory exhaustion) or held it longer than the claim idle time. Given up without handling it again.',
             $envelope->attempts,
         );
         // Stored before it is acknowledged: if the store fails, the message stays on the queue.

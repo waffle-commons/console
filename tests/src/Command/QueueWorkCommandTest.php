@@ -213,7 +213,7 @@ final class QueueWorkCommandTest extends AbstractTestCase
         static::assertCount(1, $this->failed->stored);
         $kept = $this->failed->stored[0] ?? static::fail('Nothing was dead-lettered.');
         static::assertSame(3, $kept[0]->attempts);
-        static::assertStringStartsWith('Each of its 3 deliveries stopped the worker', $kept[1]);
+        static::assertStringStartsWith('Its 3 allowed deliveries are spent and the last was never settled', $kept[1]);
         static::assertSame(
             ['1-0'],
             array_map(static fn(Envelope $acknowledged): ?string => $acknowledged->receipt, $consumer->acknowledged),

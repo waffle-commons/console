@@ -124,8 +124,8 @@ final class WorkerOptions
     }
 
     /**
-     * Whether `$envelope` comes back with all its allowed deliveries already failed: each of them stopped a
-     * worker (a crash, a kill, memory exhaustion) before it could be settled.
+     * Whether `$envelope` comes back with all its allowed deliveries already spent: the last one was never
+     * settled (a worker stopped while holding it, or held it longer than the claim idle time).
      */
     public function spent(Envelope $envelope): bool
     {
