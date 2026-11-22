@@ -19,6 +19,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A08-03 (LOW, console).
 
 ### Changed
+- `queue:work` settles each delivery through an internal `MessageSettler` (handle, acknowledge, retry, dead-letter), and `make:repository` splits its `execute()` into helpers: both drop under Mago's size thresholds (M-console-ops-12).
 - The SEC-03 comparison scanner tokenises with `PhpToken::tokenize()`: typed tokens instead of `token_get_all()` arrays narrowed by a docblock (M-console-ops-13).
 - `ConsoleApplication::run()` exits with the usage code (64) for a console `InvalidArgumentException`, and the Maker throws the component's own exceptions (`InvalidArgumentException` for a bad argument, `ConsoleException` otherwise) instead of SPL ones (M-console-ops-10).
 - `make:dto` and `make:entity` type a field given without a type as `string` and refuse `mixed` as a usage error; the container compiler and `route:compile` carry no `mixed` type (M-console-ops-06).

@@ -15,6 +15,7 @@ use Waffle\Commons\Console\Command\AbstractCommand;
 use Waffle\Commons\Console\Command\QueueWorkCommand;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Output\NullOutput;
+use Waffle\Commons\Console\Queue\MessageSettler;
 use Waffle\Commons\Console\Queue\WorkerOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
@@ -48,6 +49,7 @@ use function sprintf;
 #[CoversClass(QueueWorkCommand::class)]
 #[CoversClass(AbstractCommand::class)]
 #[CoversClass(WorkerOptions::class)]
+#[CoversClass(MessageSettler::class)]
 final class QueueWorkCommandTest extends AbstractTestCase
 {
     use PHPMock;
