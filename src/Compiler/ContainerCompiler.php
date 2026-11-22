@@ -454,7 +454,7 @@ final class ContainerCompiler
         // nullable union — so the compiled wiring must not short-circuit to null
         // here (that would diverge from the runtime graph).
         if ($parameter->isDefaultValueAvailable()) {
-            $fallback = $this->exportValue($parameter->getDefaultValue());
+            $fallback = $this->exportDefault($parameter);
         } else {
             $fallback = $candidates === [] ? 'null' : sprintf('$this->get(%s)', $this->quote($candidates[0]));
         }
@@ -479,7 +479,7 @@ final class ContainerCompiler
     private function emitDefault(ReflectionParameter $parameter): string
     {
         if ($parameter->isDefaultValueAvailable()) {
-            return $this->exportValue($parameter->getDefaultValue());
+            return $this->exportDefault($parameter);
         }
 
         if ($parameter->allowsNull()) {
@@ -548,25 +548,15 @@ final class ContainerCompiler
     }
 
     /**
-     * Exports a scalar/array default value to a PHP literal. Restricted to the
-     * value kinds a constructor default can hold; objects are never defaults.
+     * Exports a parameter's default value to a PHP literal: every kind a constructor default can hold (null,
+     * bool, int, float, string, array, enum case) round-trips through `var_export()`, which escapes a string's
+     * quotes and backslashes; `null` is spelled in lower case. The caller has checked
+     * `isDefaultValueAvailable()`.
      */
-    private function exportValue(mixed $value): string
+    private function exportDefault(ReflectionParameter $parameter): string
     {
-        if ($value === null) {
-            return 'null';
-        }
-        if (is_bool($value)) {
-            return $value ? 'true' : 'false';
-        }
-        if (is_int($value) || is_float($value)) {
-            return var_export($value, true);
-        }
-        if (is_string($value)) {
-            return $this->quote($value);
-        }
+        $literal = var_export($parameter->getDefaultValue(), true);
 
-        // Arrays and enum/const defaults: var_export round-trips scalars/arrays.
-        return var_export($value, true);
+        return $literal === 'NULL' ? 'null' : $literal;
     }
 }

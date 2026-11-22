@@ -19,6 +19,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A08-03 (LOW, console).
 
 ### Changed
+- `make:dto` and `make:entity` type a field given without a type as `string` and refuse `mixed` as a usage error; the container compiler and `route:compile` carry no `mixed` type (M-console-ops-06).
 - The Maker writes through utils' `AtomicFile` and lints with `PhpLint` (the shared copies of what it did by hand).
 - `queue:work --max-attempts` is at most 1 000 000 (`WorkerOptions::MAX_ATTEMPTS`), the most attempts the queue codec reads; a higher limit could never be reached.
 - `queue:work` dead-letters, without handling it again, a delivery whose attempts were all spent by workers that stopped while handling it (a crash, a kill, memory exhaustion): it would stop every next worker too.

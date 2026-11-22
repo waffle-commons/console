@@ -909,4 +909,16 @@ final class ContainerCompilerTest extends AbstractTestCase
 
         return $service[0];
     }
+
+    public function testNoMethodTakesOrReturnsMixed(): void
+    {
+        // M-console-ops-06: the compiler exports a default straight from its ReflectionParameter, so no method
+        // of it is typed `mixed`.
+        foreach (new \ReflectionClass(ContainerCompiler::class)->getMethods() as $method) {
+            static::assertNotSame('mixed', (string) $method->getReturnType(), $method->getName());
+            foreach ($method->getParameters() as $parameter) {
+                static::assertNotSame('mixed', (string) $parameter->getType(), $method->getName());
+            }
+        }
+    }
 }

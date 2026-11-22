@@ -253,4 +253,15 @@ final class RouteCompileCommandTest extends AbstractTestCase
             rmdir($directory);
         }
     }
+
+    public function testThePayloadTypesCarryNoMixed(): void
+    {
+        // M-console-ops-06: the trie payload is a string-keyed array of serialisable values, never `mixed`.
+        $class = new \ReflectionClass(RouteCompileCommand::class);
+        $constructor = $class->getConstructor();
+        static::assertNotNull($constructor);
+
+        static::assertStringNotContainsString('mixed', (string) $constructor->getDocComment());
+        static::assertStringNotContainsString('mixed', (string) $class->getMethod('writeArtifact')->getDocComment());
+    }
 }

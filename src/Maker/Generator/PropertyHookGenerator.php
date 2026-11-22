@@ -21,6 +21,12 @@ final readonly class PropertyHookGenerator
      */
     private const string TYPE_PATTERN = '/^\??[a-zA-Z_\\\\][a-zA-Z0-9_\\\\]*(?:[|&]\??[a-zA-Z_\\\\][a-zA-Z0-9_\\\\]*)*$/';
 
+    /** `mixed`, alone or as a member of a union: the type the Waffle standard forbids in scaffolded code. */
+    private const string MIXED_PATTERN = '/(?:^|[|&?])mixed(?:$|[|&])/i';
+
+    /** The type of a field given without one (`name` rather than `name:type`). */
+    private const string DEFAULT_TYPE = 'string';
+
     /**
      * Translates a list of CLI field strings into class structure arrays.
      *
@@ -28,9 +34,9 @@ final readonly class PropertyHookGenerator
      * interpolation into generated PHP source — they originate as raw CLI
      * tokens and are otherwise a codegen-injection vector (SEC-...).
      *
-     * @param list<string> $fields Raw strings e.g. ["email:string", "age:int"]
+     * @param list<string> $fields Raw strings e.g. ["email:string", "age:int"]; a field without a type is a string
      * @return array{properties: string, constructorParams: string, assignments: string}
-     * @throws InvalidArgumentException When a field name or type fails the grammar check.
+     * @throws InvalidArgumentException When a field name or type fails the grammar check, or the type is `mixed`.
      */
     public function generate(array $fields): array
     {
@@ -41,7 +47,7 @@ final readonly class PropertyHookGenerator
         foreach ($fields as $field) {
             $parts = explode(':', $field, 2);
             $name = mb_trim($parts[0]);
-            $type = mb_trim($parts[1] ?? 'mixed');
+            $type = mb_trim($parts[1] ?? self::DEFAULT_TYPE);
 
             if ($name === '') {
                 continue;
@@ -57,6 +63,13 @@ final readonly class PropertyHookGenerator
             if (preg_match(self::TYPE_PATTERN, $type) !== 1) {
                 throw new InvalidArgumentException(
                     sprintf('Invalid type hint "%s" for field "%s".', $type, $name),
+                    argumentName: $name,
+                );
+            }
+
+            if (preg_match(self::MIXED_PATTERN, $type) === 1) {
+                throw new InvalidArgumentException(
+                    sprintf('Field "%s" cannot be typed "%s": scaffolded code never uses mixed.', $name, $type),
                     argumentName: $name,
                 );
             }

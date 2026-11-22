@@ -40,7 +40,10 @@ final readonly class RouteCompileCommand extends AbstractCommand
     private const string DEFAULT_ARTIFACT = 'var/cache/routes.trie.php';
 
     /**
-     * @param Closure(list<MatchedRoute>): array<string, mixed>|null $trieCompiler
+     * The trie's root node as routing's `RouteTrie::toArray()` flattens it (`routes`, `static`, `dynamic`,
+     * `catchall`): the command only serialises it, so it asks for string keys and serialisable values.
+     *
+     * @param (Closure(list<MatchedRoute>): array<string, object|array|scalar|null>)|null $trieCompiler
      *        Optional app-wired builder turning the route list into the trie's
      *        serialised array; null serialises the route list directly.
      */
@@ -114,7 +117,7 @@ final readonly class RouteCompileCommand extends AbstractCommand
      * costs nothing and matches the discipline every sibling `unserialize()`
      * consumer in this codebase already follows.
      *
-     * @param list<MatchedRoute>|array<string, mixed> $payload
+     * @param list<MatchedRoute>|array<string, object|array|scalar|null> $payload
      */
     private function writeArtifact(string $path, array $payload): bool
     {
