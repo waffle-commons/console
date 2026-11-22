@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
+use Waffle\Commons\Contracts\Cache\Exception\CacheExceptionInterface;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -54,7 +55,7 @@ final readonly class CacheClearCommand extends AbstractCommand
 
         try {
             $ok = $this->cache->clear();
-        } catch (Throwable $e) {
+        } catch (CacheExceptionInterface|RuntimeException $e) {
             $output->writeError(sprintf('Cache backend failed: %s', $e->getMessage()));
             return ExitCode::FAILURE->value;
         }

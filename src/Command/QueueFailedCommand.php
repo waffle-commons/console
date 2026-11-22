@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Queue\FailedListOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Contracts\Queue\Exception\QueueExceptionInterface;
 use Waffle\Commons\Contracts\Queue\FailedMessage;
 use Waffle\Commons\Contracts\Queue\FailedMessageStoreInterface;
 
@@ -110,7 +111,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
 
                 return ExitCode::SUCCESS->value;
             }
-        } catch (Throwable $failure) {
+        } catch (QueueExceptionInterface|RuntimeException $failure) {
             $output->writeError(sprintf('[queue:failed] %s', $failure->getMessage()));
 
             return ExitCode::FAILURE->value;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Command;
 
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Console\Compiler\ContainerCompiler;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -12,6 +12,7 @@ use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\Exception\ContainerExceptionInterface;
 use Waffle\Commons\Utils\File\AtomicFile;
 
 /**
@@ -96,7 +97,7 @@ final readonly class ContainerCompileCommand extends AbstractCommand
                 $output->writeError(sprintf('Failed to write the container artifact to "%s".', $artifactPath));
                 return ExitCode::CONFIG->value;
             }
-        } catch (Throwable $e) {
+        } catch (ContainerExceptionInterface|RuntimeException $e) {
             $output->writeError(sprintf('Container compilation failed: %s', $e->getMessage()));
             return ExitCode::FAILURE->value;
         }

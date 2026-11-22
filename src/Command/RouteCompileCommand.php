@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use Closure;
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
@@ -102,7 +102,7 @@ final readonly class RouteCompileCommand extends AbstractCommand
                 $output->writeError(sprintf('Failed to write the route artifact to "%s".', $artifactPath));
                 return ExitCode::CONFIG->value;
             }
-        } catch (Throwable $e) {
+        } catch (RuntimeException $e) {
             $output->writeError(sprintf('Route compilation failed: %s', $e->getMessage()));
             return ExitCode::FAILURE->value;
         }
