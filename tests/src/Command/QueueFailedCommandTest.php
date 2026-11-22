@@ -11,6 +11,7 @@ use RuntimeException;
 use Waffle\Commons\Console\Command\QueueFailedCommand;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Output\NullOutput;
+use Waffle\Commons\Console\Queue\FailedListOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Queue\Envelope;
 use Waffle\Commons\Contracts\Queue\FailedMessage;
@@ -21,6 +22,7 @@ use WaffleTests\Commons\Console\AbstractTestCase;
 use function array_column;
 
 #[CoversClass(QueueFailedCommand::class)]
+#[CoversClass(FailedListOptions::class)]
 final class QueueFailedCommandTest extends AbstractTestCase
 {
     public function testNameDescriptionHelpAndSynopsis(): void

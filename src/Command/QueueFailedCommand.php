@@ -7,6 +7,7 @@ namespace Waffle\Commons\Console\Command;
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use Throwable;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
+use Waffle\Commons\Console\Queue\FailedListOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
@@ -14,9 +15,6 @@ use Waffle\Commons\Contracts\Queue\FailedMessage;
 use Waffle\Commons\Contracts\Queue\FailedMessageStoreInterface;
 
 use function count;
-use function filter_var;
-use function in_array;
-use function is_int;
 use function max;
 use function sprintf;
 use function str_pad;
@@ -39,26 +37,9 @@ use function strlen;
 )]
 final readonly class QueueFailedCommand extends AbstractCommand
 {
-    public const int DEFAULT_LIMIT = 50;
+    public const int DEFAULT_LIMIT = FailedListOptions::DEFAULT_LIMIT;
 
-    public const int MAX_LIMIT = 1000;
-
-    /**
-     * The options the command reads, plus the verbosity flags the application reads before dispatch and
-     * passes on to every command; any other is a usage error.
-     */
-    private const array OPTIONS = [
-        'limit',
-        'remove',
-        'purge',
-        'v',
-        'vv',
-        'vvv',
-        'verbose',
-        'very-verbose',
-        'debug',
-        'quiet',
-    ];
+    public const int MAX_LIMIT = FailedListOptions::MAX_LIMIT;
 
     private const string TIME_FORMAT = 'Y-m-d H:i:s';
 
@@ -103,12 +84,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
-            self::knownOptions($input);
-            $limit = self::limit($input);
-            $remove = self::remove($input);
-            if ($remove !== null && $input->hasOption('purge')) {
-                throw new InvalidArgumentException('Use --remove=<id> or --purge, not both.', 'purge');
-            }
+            $options = FailedListOptions::from($input);
         } catch (InvalidArgumentException $invalid) {
             $output->writeError(sprintf('[queue:failed] %s', $invalid->getMessage()));
 
@@ -116,16 +92,16 @@ final readonly class QueueFailedCommand extends AbstractCommand
         }
 
         try {
-            if ($remove !== null) {
+            if ($options->remove !== null) {
                 // The store's remove() says nothing about an id it never held: so neither does this.
-                $this->failed->remove($remove);
-                $output->writeLine(sprintf('Dead letter %s removed, if the store held it.', $remove));
+                $this->failed->remove($options->remove);
+                $output->writeLine(sprintf('Dead letter %s removed, if the store held it.', $options->remove));
 
                 return ExitCode::SUCCESS->value;
             }
 
-            $listed = $this->failed->list($limit);
-            if ($input->hasOption('purge')) {
+            $listed = $this->failed->list($options->limit);
+            if ($options->purge) {
                 foreach ($listed as $failed) {
                     $this->failed->remove($failed->envelope->id);
                 }
@@ -195,69 +171,5 @@ final readonly class QueueFailedCommand extends AbstractCommand
                 $failed->reason,
             ));
         }
-    }
-
-    /**
-     * Only --limit, --remove and --purge: a typo such as `--purg` must not fall back to a listing, and
-     * --purge takes no value (`--purge=no` would otherwise purge).
-     *
-     * @throws InvalidArgumentException When an option is unknown, or --purge carries a value.
-     */
-    private static function knownOptions(InputInterface $input): void
-    {
-        foreach ($input->getOptions() as $name => $value) {
-            if (!in_array($name, self::OPTIONS, true)) {
-                throw new InvalidArgumentException(
-                    sprintf('Unknown option %s%s.', strlen($name) === 1 ? '-' : '--', $name),
-                    $name,
-                );
-            }
-
-            if ($name === 'purge' && $value !== true) {
-                throw new InvalidArgumentException('--purge takes no value.', 'purge');
-            }
-        }
-    }
-
-    /**
-     * @throws InvalidArgumentException When --limit is not a whole number between 1 and the maximum.
-     */
-    private static function limit(InputInterface $input): int
-    {
-        if ($input->hasOption('limit') && $input->getOption('limit') === null) {
-            throw new InvalidArgumentException('--limit needs a value: --limit=<n>.', 'limit');
-        }
-
-        $value = $input->getOption('limit');
-        if ($value === null) {
-            return self::DEFAULT_LIMIT;
-        }
-
-        $limit = filter_var($value, FILTER_VALIDATE_INT);
-        if (!is_int($limit)) {
-            throw new InvalidArgumentException(sprintf('--limit expects a whole number, "%s" given.', $value), 'limit');
-        }
-
-        if ($limit < 1 || $limit > self::MAX_LIMIT) {
-            throw new InvalidArgumentException(
-                sprintf('--limit must be between 1 and %d, %d given.', self::MAX_LIMIT, $limit),
-                'limit',
-            );
-        }
-
-        return $limit;
-    }
-
-    /**
-     * @throws InvalidArgumentException When --remove is given without an id.
-     */
-    private static function remove(InputInterface $input): ?string
-    {
-        $value = $input->getOption('remove');
-        if (($value === null || $value === '') && $input->hasOption('remove')) {
-            throw new InvalidArgumentException('--remove needs a value: --remove=<id>.', 'remove');
-        }
-
-        return $value;
     }
 }
