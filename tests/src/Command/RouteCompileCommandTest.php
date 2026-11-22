@@ -347,6 +347,19 @@ final class RouteCompileCommandTest extends AbstractTestCase
         static::assertSame([], require $this->artifact);
     }
 
+    public function testHonoursThePositionalPathOfACommandLine(): void
+    {
+        // As `bin/waffle route:compile <path>` passes it: raw argv, no names bound by the caller.
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $this->artifact = sys_get_temp_dir() . '/aot/positional_' . uniqid() . '.php';
+        $exit = new RouteCompileCommand($router)->execute(new ArgvInput([$this->artifact]), new NullOutput());
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertFileExists($this->artifact);
+    }
+
     public function testThePayloadTypesCarryNoMixed(): void
     {
         // M-console-ops-06: the trie payload is a string-keyed array of serialisable values, never `mixed`.

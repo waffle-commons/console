@@ -6,6 +6,7 @@ namespace Waffle\Commons\Console\Command;
 
 use Closure;
 use Throwable;
+use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -83,6 +84,12 @@ final readonly class RouteCompileCommand extends AbstractCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
+        // A command line holds its arguments by position: name the first one. Any other input already
+        // carries its arguments by name.
+        if ($input instanceof ArgvInput) {
+            $input->bindArgumentNames(['artifact-path']);
+        }
+
         $artifactPath = $input->getArgument('artifact-path') ?? self::DEFAULT_ARTIFACT;
 
         $output->write(sprintf('Compiling routes to "%s"… ', $artifactPath), Verbosity::NORMAL);
