@@ -270,10 +270,12 @@ final class ContainerCompiler
             $lines[] = '';
         }
         $lines[] = '    public function __construct(';
-        $lines[] = sprintf('        private readonly \\%s $runtime,', $runtimeContainer);
+        // Typed on the contract: the kernel hands the artefact the container it boots, which may be a
+        // decorator (the SecureContainer) over the concrete runtime rather than the runtime itself.
+        $lines[] = '        private readonly \\Waffle\\Commons\\Contracts\\Container\\ContainerInterface $runtime,';
         $lines[] = '    ) {}';
         $lines[] = '';
-        $lines = [...$lines, ...$this->emitGet($inlinable)];
+        $lines = [...$lines, ...$this->emitGet($inlinable, $runtimeContainer)];
         $lines[] = '';
         $lines = [...$lines, ...$this->emitHas()];
         $lines[] = '';
@@ -296,12 +298,16 @@ final class ContainerCompiler
      * request (previously it was memoised on BOTH sides and reset twice). Inlined
      * ids are built through the runtime container's `memoise()`, so its memo holds
      * them too and every path shares one instance (CARRY-06). With zero inlinable
-     * definitions the whole body degenerates to the delegation.
+     * definitions the whole body degenerates to the delegation. A runtime other than
+     * `$runtimeContainer` (a decorator such as the kernel's SecureContainer) is handed
+     * every id: the inlined arms need that container's memoise(), and the decorator's
+     * own checks must run.
      *
-     * @param array<string, class-string> $inlinable id => concrete class
+     * @param array<string, class-string> $inlinable        id => concrete class
+     * @param string                      $runtimeContainer FQCN of the memoising runtime container
      * @return list<string>
      */
-    private function emitGet(array $inlinable): array
+    private function emitGet(array $inlinable, string $runtimeContainer): array
     {
         if ($inlinable === []) {
             return [
@@ -331,6 +337,12 @@ final class ContainerCompiler
         $lines[] = '        // autowire-by-class delegate to the composed runtime container WITHOUT';
         $lines[] = '        // being memoised here — the runtime memo stays their single owner, so';
         $lines[] = '        // a resettable passthrough resets exactly once per request.';
+        $lines[] = '        // A runtime that is not the memoising container it was compiled against (the kernel\'s';
+        $lines[] = '        // SecureContainer decorator) resolves every id itself, its access checks included.';
+        $lines[] = sprintf('        if (!$this->runtime instanceof \\%s) {', $runtimeContainer);
+        $lines[] = '            return $this->runtime->get($id);';
+        $lines[] = '        }';
+        $lines[] = '';
         $lines[] = '        if (!isset(self::INLINED[$id])) {';
         $lines[] = '            return $this->runtime->get($id);';
         $lines[] = '        }';

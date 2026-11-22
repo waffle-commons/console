@@ -15,6 +15,7 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
 use WaffleTests\Commons\Console\AbstractTestCase;
 use WaffleTests\Commons\Console\Compiler\Fixture\AbstractServiceBase;
 use WaffleTests\Commons\Console\Compiler\Fixture\BuiltinUnionDefaultService;
+use WaffleTests\Commons\Console\Compiler\Fixture\DecoratingContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\FakeRuntimeContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\Greeter;
 use WaffleTests\Commons\Console\Compiler\Fixture\GreeterInterface;
@@ -212,6 +213,34 @@ final class ContainerCompilerTest extends AbstractTestCase
             $compiledService->value,
             'compiled container must fall back to the union default like Autowire',
         );
+    }
+
+    public function testTheCompiledContainerAcceptsTheKernelsDecoratedContainer(): void
+    {
+        // The kernel hands the artefact its SecureContainer, not the concrete runtime the compiler composes: the
+        // compiled class must construct over it, and leave every resolution (its access checks included) to it.
+        $input = new FakeRuntimeContainer();
+        $this->seed($input);
+        $source = new ContainerCompiler()->compile(
+            $input,
+            'WaffleTests\\Commons\\Console\\Compiler\\Generated',
+            'CompiledContainerDecorated',
+            FakeRuntimeContainer::class,
+        );
+        $file = sys_get_temp_dir() . '/CompiledContainerDecorated_' . uniqid() . '.php';
+        file_put_contents($file, $source);
+        $this->artifacts[] = $file;
+        require $file;
+
+        $decorated = new DecoratingContainer($input);
+        $compiled = new ReflectionClass(
+            'WaffleTests\\Commons\\Console\\Compiler\\Generated\\CompiledContainerDecorated',
+        )->newInstance($decorated);
+
+        static::assertInstanceOf(CompiledContainerInterface::class, $compiled);
+        $service = self::serviceOf($compiled, RootService::class, RootService::class);
+        static::assertSame(self::serviceOf($input, RootService::class, RootService::class), $service);
+        static::assertSame([RootService::class], $decorated->resolved);
     }
 
     public function testCompiledContainerReturnsSingletons(): void
