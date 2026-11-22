@@ -17,6 +17,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B2-09 (LOW, console).
 - S-B2-01 (MEDIUM, console).
 - S-A08-03 (LOW, console).
+- S-A03-04 (LOW, console).
 
 ### Changed
 - `queue:work` settles each delivery through an internal `MessageSettler` (handle, acknowledge, retry, dead-letter), and `make:repository` splits its `execute()` into helpers: both drop under Mago's size thresholds (M-console-ops-12).
