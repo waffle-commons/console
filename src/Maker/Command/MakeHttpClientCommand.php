@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -34,7 +35,7 @@ final readonly class MakeHttpClientCommand extends AbstractMakerCommand
         $className = $input->getArgument('name');
 
         if ($className === null || mb_trim($className) === '') {
-            throw new \InvalidArgumentException('[ERROR] HTTP Client name is required (e.g. UserApiClient).');
+            throw new InvalidArgumentException('[ERROR] HTTP Client name is required (e.g. UserApiClient).');
         }
         $this->assertValidIdentifier($className);
 

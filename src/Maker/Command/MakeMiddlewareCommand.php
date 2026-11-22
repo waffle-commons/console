@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -34,7 +35,7 @@ final readonly class MakeMiddlewareCommand extends AbstractMakerCommand
         $className = $input->getArgument('name');
 
         if ($className === null || mb_trim($className) === '') {
-            throw new \InvalidArgumentException('[ERROR] Middleware name is required (e.g. AuthMiddleware).');
+            throw new InvalidArgumentException('[ERROR] Middleware name is required (e.g. AuthMiddleware).');
         }
         $this->assertValidIdentifier($className);
 

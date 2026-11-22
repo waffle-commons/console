@@ -13,7 +13,7 @@ use Waffle\Commons\Contracts\Console\ConsoleApplicationInterface;
 use Waffle\Commons\Contracts\Console\Constant;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
-use Waffle\Commons\Contracts\Console\Exception\ConsoleExceptionInterface;
+use Waffle\Commons\Contracts\Console\Exception\InvalidArgumentExceptionInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 
 /**
@@ -119,12 +119,11 @@ final class ConsoleApplication implements ConsoleApplicationInterface
         try {
             $command = $this->find($commandName);
             return $command->execute($input, $this->output);
-        } catch (ConsoleExceptionInterface $e) {
-            $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
-            return ExitCode::FAILURE->value;
         } catch (Throwable $e) {
             $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
-            return ExitCode::FAILURE->value;
+
+            // A bad argument or option is a usage error (sysexits 64); anything else is a failure.
+            return $e instanceof InvalidArgumentExceptionInterface ? ExitCode::USAGE->value : ExitCode::FAILURE->value;
         }
     }
 

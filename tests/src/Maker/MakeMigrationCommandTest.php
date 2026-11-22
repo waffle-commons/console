@@ -8,6 +8,8 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
+use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\Command\MakeMigrationCommand;
@@ -119,7 +121,7 @@ final class MakeMigrationCommandTest extends TestCase
         mkdir($this->tempDir . '/migrations');
         file_put_contents($this->tempDir . '/migrations/Version2026102199_Last.sql', 'SELECT 1;');
 
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(ConsoleException::class);
         $this->expectExceptionMessage('Version20261021 already has a migration numbered 99');
 
         new MakeMigrationCommand($this->clock())->execute(new ArgvInput([
@@ -161,7 +163,7 @@ final class MakeMigrationCommandTest extends TestCase
 
     public function testAMissingNameIsRefused(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('[ERROR] Migration name is required');
 
         new MakeMigrationCommand($this->clock())->execute(new ArgvInput([
@@ -177,7 +179,7 @@ final class MakeMigrationCommandTest extends TestCase
                 '--target=' . $this->tempDir,
             ]), new NullOutput());
             static::fail('Expected an InvalidArgumentException for a path in the migration name.');
-        } catch (\InvalidArgumentException $invalid) {
+        } catch (InvalidArgumentException $invalid) {
             static::assertStringContainsString('Invalid migration name "../escape"', $invalid->getMessage());
         }
 

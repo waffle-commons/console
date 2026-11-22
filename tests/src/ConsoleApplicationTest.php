@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Waffle\Commons\Console\ConsoleApplication;
 use Waffle\Commons\Console\Exception\CommandNotFoundException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Output\NullOutput;
 use Waffle\Commons\Contracts\Console\CommandInterface;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -180,5 +181,43 @@ final class ConsoleApplicationTest extends AbstractTestCase
 
         $app->run();
         static::assertSame(Verbosity::QUIET, $output->getVerbosity());
+    }
+
+    public function testAUsageErrorFromACommandExitsWithTheUsageCode(): void
+    {
+        // M-console-ops-10: a console InvalidArgumentException is a usage error (64), anything else a failure (1).
+        $invalid = new class implements CommandInterface {
+            public function getName(): string
+            {
+                return 'strict';
+            }
+
+            public function getDescription(): string
+            {
+                return '';
+            }
+
+            public function getHelp(): string
+            {
+                return '';
+            }
+
+            public function getSynopsis(): string
+            {
+                return 'strict';
+            }
+
+            public function execute(InputInterface $input, OutputInterface $output): int
+            {
+                throw new InvalidArgumentException('--level expects a number.', 'level');
+            }
+        };
+
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'strict']);
+        $app->add($invalid);
+
+        static::assertSame(ExitCode::USAGE->value, $app->run());
+        static::assertSame(['[error] --level expects a number.'], $output->errors());
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Maker;
 
 use Waffle\Commons\Console\Command\AbstractCommand;
+use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
@@ -63,12 +65,12 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * grammar allows can break out of a stub) and path traversal (no `/`,
      * `.`, or null byte can ever reach a filesystem path built from it).
      *
-     * @throws \InvalidArgumentException When `$name` is not a valid PHP identifier.
+     * @throws InvalidArgumentException When `$name` is not a valid PHP identifier.
      */
     protected function assertValidIdentifier(string $name, string $label = 'name'): void
     {
         if (preg_match(self::CLASS_NAME_PATTERN, $name) !== 1) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidArgumentException(sprintf(
                 '[ERROR] Invalid %s "%s": must be a valid PHP identifier (e.g. UserController).',
                 $label,
                 $name,
@@ -87,13 +89,13 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * rejecting those two (plus control bytes, on general hygiene grounds)
      * is precise for this context and permissive on everything else.
      *
-     * @throws \InvalidArgumentException When `$value` carries a quote,
+     * @throws InvalidArgumentException When `$value` carries a quote,
      *         backslash, or control character.
      */
     protected function assertSafeForQuotedStub(string $value, string $label): void
     {
         if (str_contains($value, "'") || str_contains($value, '\\') || preg_match('/[\x00-\x1F]/', $value) === 1) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidArgumentException(sprintf(
                 '[ERROR] Invalid %s "%s": must not contain a quote, backslash, or control character.',
                 $label,
                 $value,
@@ -108,16 +110,12 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * own, anything that isn't strictly digits (and an optional leading `-`)
      * is arbitrary PHP source at that position.
      *
-     * @throws \InvalidArgumentException When `$value` is not a plain integer.
+     * @throws InvalidArgumentException When `$value` is not a plain integer.
      */
     protected function assertValidInteger(string $value, string $label): void
     {
         if (preg_match(self::INTEGER_PATTERN, $value) !== 1) {
-            throw new \InvalidArgumentException(sprintf(
-                '[ERROR] Invalid %s "%s": must be an integer.',
-                $label,
-                $value,
-            ));
+            throw new InvalidArgumentException(sprintf('[ERROR] Invalid %s "%s": must be an integer.', $label, $value));
         }
     }
 
@@ -180,7 +178,7 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         }
 
         if ($composerJsonPath === null) {
-            throw new \RuntimeException("composer.json not found in parent directories of {$targetDir}.");
+            throw new ConsoleException("composer.json not found in parent directories of {$targetDir}.");
         }
 
         $resolvedNamespace = Psr4Roots::of($composerJsonPath)->namespaceOf($targetDir);
@@ -205,7 +203,7 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         }
 
         if ($resolvedNamespace === '') {
-            throw new \RuntimeException("Could not resolve PSR-4 namespace for directory {$targetDir}.");
+            throw new ConsoleException("Could not resolve PSR-4 namespace for directory {$targetDir}.");
         }
 
         return [
@@ -241,12 +239,12 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         $dir = dirname($filepath);
         if (!is_dir($dir)) {
             if (!mkdir($dir, 0o755, true) && !is_dir($dir)) {
-                throw new \RuntimeException("Could not create directory: {$dir}");
+                throw new ConsoleException("Could not create directory: {$dir}");
             }
         }
 
         if (file_exists($filepath) && !$force) {
-            throw new \RuntimeException("Target file already exists: {$filepath}. Use --force (-f) to overwrite.");
+            throw new ConsoleException("Target file already exists: {$filepath}. Use --force (-f) to overwrite.");
         }
 
         // Whole or not at all (utils' AtomicFile: an unpredictable temporary name, removed on failure), and
@@ -260,7 +258,7 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
             }
             : null;
         if (!AtomicFile::write($filepath, $content, verify: $verify)) {
-            throw new \RuntimeException(
+            throw new ConsoleException(
                 $lintFailed
                     ? "Generated content for {$filepath} failed a PHP syntax check; refusing to write it."
                     : "Failed to write {$filepath} atomically.",
@@ -277,11 +275,11 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
     {
         $stubPath = __DIR__ . '/Stubs/' . $name . '.stub';
         if (!file_exists($stubPath)) {
-            throw new \RuntimeException("Stub not found: {$stubPath}");
+            throw new ConsoleException("Stub not found: {$stubPath}");
         }
         $content = file_get_contents($stubPath);
         if ($content === false) {
-            throw new \RuntimeException("Failed to read stub file: {$stubPath}");
+            throw new ConsoleException("Failed to read stub file: {$stubPath}");
         }
         return $content;
     }

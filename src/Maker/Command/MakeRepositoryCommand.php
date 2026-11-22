@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -44,7 +45,7 @@ final readonly class MakeRepositoryCommand extends AbstractMakerCommand
         $requestedName = array_shift($positionals);
 
         if ($requestedName === null || mb_trim($requestedName) === '') {
-            throw new \InvalidArgumentException('[ERROR] Repository name is required (e.g. User or UserRepository).');
+            throw new InvalidArgumentException('[ERROR] Repository name is required (e.g. User or UserRepository).');
         }
         $this->assertValidIdentifier($requestedName, 'repository name');
 
@@ -52,7 +53,7 @@ final readonly class MakeRepositoryCommand extends AbstractMakerCommand
         $entityName = substr($repositoryName, 0, -strlen('Repository'));
 
         if ($entityName === '') {
-            throw new \InvalidArgumentException(
+            throw new InvalidArgumentException(
                 '[ERROR] Repository name must carry an entity prefix (e.g. UserRepository).',
             );
         }
