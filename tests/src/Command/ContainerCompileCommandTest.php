@@ -180,6 +180,26 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         static::assertNotEmpty($output->errors());
     }
 
+    public function testHonoursThePositionalPathOfACommandLine(): void
+    {
+        // As `bin/waffle container:compile <path>` passes it: raw argv, no names bound by the caller.
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $this->artifact = sys_get_temp_dir() . '/aot/positional_' . uniqid() . '.php';
+        $command = new ContainerCompileCommand(
+            $container,
+            new ContainerCompiler(),
+            'WaffleTests\\Commons\\Console\\Generated',
+            'CompiledPositional',
+            FakeRuntimeContainer::class,
+        );
+        $exit = $command->execute(new ArgvInput([$this->artifact]), new NullOutput());
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertFileExists($this->artifact);
+    }
+
     public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void
     {
         // S-A08-03: a booting worker never reads a truncated artefact, so the old file is replaced (a new

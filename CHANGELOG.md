@@ -33,6 +33,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ### Fixed
 - `route:compile` lets its artifact rehydrate exactly the classes the payload holds, so a format-2 trie artifact (its nodes, placeholders and patterns) reads back whole (M-http-10 follow-up).
 - `route:compile <artifact-path>` writes to the path it is given; from `bin/waffle` it ignored it and wrote `var/cache/routes.trie.php`.
+- `container:compile <artifact-path>` writes to the path it is given; from `bin/waffle` it ignored it and wrote `var/cache/CompiledContainer.php`.
 
 ## [0.1.0-beta7] — 2026-11
 
