@@ -11,6 +11,7 @@ use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Utils\File\AtomicFile;
 
 /**
  * `waffle container:compile` — emits the AOT-01 compiled-container artifact.
@@ -83,7 +84,8 @@ final readonly class ContainerCompileCommand extends AbstractCommand
                 return ExitCode::CONFIG->value;
             }
 
-            if (file_put_contents($artifactPath, $source) === false) {
+            // Whole or not at all: a worker booting during the write keeps reading the previous artefact.
+            if (!AtomicFile::write($artifactPath, $source)) {
                 $output->writeError(sprintf('Failed to write the container artifact to "%s".', $artifactPath));
                 return ExitCode::CONFIG->value;
             }

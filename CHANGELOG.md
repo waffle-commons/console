@@ -16,6 +16,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-08 (LOW, queue).
 - S-B2-09 (LOW, console).
 - S-B2-01 (MEDIUM, console).
+- S-A08-03 (LOW, console).
 
 ### Changed
 - The Maker writes through utils' `AtomicFile` and lints with `PhpLint` (the shared copies of what it did by hand).

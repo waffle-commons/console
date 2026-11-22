@@ -12,6 +12,7 @@ use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Contracts\Routing\RouterInterface;
+use Waffle\Commons\Utils\File\AtomicFile;
 
 /**
  * `waffle route:compile` — serialises the discovered routing table to a build-time
@@ -131,6 +132,7 @@ final readonly class RouteCompileCommand extends AbstractCommand
             . MatchedRoute::class
             . "::class]]);\n";
 
-        return file_put_contents($path, $source) !== false;
+        // Whole or not at all: a reader never sees a truncated artefact.
+        return AtomicFile::write($path, $source);
     }
 }

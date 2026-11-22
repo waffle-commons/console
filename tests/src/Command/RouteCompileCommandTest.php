@@ -202,4 +202,55 @@ final class RouteCompileCommandTest extends AbstractTestCase
         static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
     }
+
+    public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void
+    {
+        // S-A08-03: a reader never sees a truncated artefact, so the old file is replaced (a new inode), not
+        // truncated and rewritten.
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $this->artifact = sys_get_temp_dir() . '/aot/atomic_' . uniqid() . '.php';
+        if (!is_dir(dirname($this->artifact))) {
+            mkdir(dirname($this->artifact), 0o775, true);
+        }
+        file_put_contents($this->artifact, '<?php return [];');
+        clearstatcache();
+        $before = fileinode($this->artifact);
+
+        $input = new ArgvInput([$this->artifact]);
+        $input->bindArgumentNames(['artifact-path']);
+        $exit = new RouteCompileCommand($router)->execute($input, new NullOutput());
+
+        clearstatcache();
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertNotSame($before, fileinode($this->artifact));
+    }
+
+    public function testAFailedWriteLeavesThePreviousArtifactIntact(): void
+    {
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $directory = sys_get_temp_dir() . '/aot_ro_' . uniqid();
+        mkdir($directory, 0o775, true);
+        $artifact = $directory . '/routes.trie.php';
+        file_put_contents($artifact, '<?php return [];');
+        chmod($directory, 0o555);
+
+        try {
+            $input = new ArgvInput([$artifact]);
+            $input->bindArgumentNames(['artifact-path']);
+            $output = new NullOutput();
+            $exit = new RouteCompileCommand($router)->execute($input, $output);
+
+            static::assertSame(ExitCode::CONFIG->value, $exit);
+            static::assertSame('<?php return [];', file_get_contents($artifact));
+            static::assertSame([], glob($directory . '/*.tmp'));
+        } finally {
+            chmod($directory, 0o775);
+            unlink($artifact);
+            rmdir($directory);
+        }
+    }
 }

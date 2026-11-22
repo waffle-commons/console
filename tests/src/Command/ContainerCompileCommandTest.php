@@ -179,4 +179,69 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
     }
+
+    public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void
+    {
+        // S-A08-03: a booting worker never reads a truncated artefact, so the old file is replaced (a new
+        // inode), not truncated and rewritten.
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $this->artifact = sys_get_temp_dir() . '/aot/atomic_' . uniqid() . '.php';
+        if (!is_dir(dirname($this->artifact))) {
+            mkdir(dirname($this->artifact), 0o775, true);
+        }
+        file_put_contents($this->artifact, '<?php // previous');
+        clearstatcache();
+        $before = fileinode($this->artifact);
+
+        $command = new ContainerCompileCommand(
+            $container,
+            new ContainerCompiler(),
+            'WaffleTests\\Commons\\Console\\Generated',
+            'CompiledAtomic',
+            FakeRuntimeContainer::class,
+        );
+        $input = new ArgvInput([$this->artifact]);
+        $input->bindArgumentNames(['artifact-path']);
+        $exit = $command->execute($input, new NullOutput());
+
+        clearstatcache();
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertNotSame($before, fileinode($this->artifact));
+    }
+
+    public function testAFailedWriteLeavesThePreviousArtifactIntact(): void
+    {
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $directory = sys_get_temp_dir() . '/aot_ro_' . uniqid();
+        mkdir($directory, 0o775, true);
+        $artifact = $directory . '/CompiledContainer.php';
+        file_put_contents($artifact, '<?php // previous');
+        chmod($directory, 0o555);
+
+        try {
+            $command = new ContainerCompileCommand(
+                $container,
+                new ContainerCompiler(),
+                'WaffleTests\\Commons\\Console\\Generated',
+                'CompiledReadOnly',
+                FakeRuntimeContainer::class,
+            );
+            $input = new ArgvInput([$artifact]);
+            $input->bindArgumentNames(['artifact-path']);
+            $output = new NullOutput();
+            $exit = $command->execute($input, $output);
+
+            static::assertSame(ExitCode::CONFIG->value, $exit);
+            static::assertSame('<?php // previous', file_get_contents($artifact));
+            static::assertSame([], glob($directory . '/*.tmp'));
+        } finally {
+            chmod($directory, 0o775);
+            unlink($artifact);
+            rmdir($directory);
+        }
+    }
 }
