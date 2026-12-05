@@ -31,7 +31,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `queue:work` dead-letters, without handling it again, a delivery whose attempts were all spent by workers that stopped while handling it (a crash, a kill, memory exhaustion): it would stop every next worker too.
 - `queue:work --queue` refuses a name outside the contracts' `QUEUE_NAME_PATTERN` as a usage error (exit 64), not on the first read (exit 1), which a supervisor would restart again and again.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
-- Development dependencies: PHPUnit 12.5.45, psalm 6.20.13, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 ### Fixed
 - `route:compile` lets its artifact rehydrate exactly the classes the payload holds, so a format-2 trie artifact (its nodes, placeholders and patterns) reads back whole (M-http-10 follow-up).
