@@ -76,7 +76,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -103,7 +102,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $command->execute($input, $output);
@@ -146,7 +144,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         ]);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -172,7 +169,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
             $command = new RouteCompileCommand($router);
 
             $input = new ArgvInput([$path]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             // mkdir() emits a warning when its parent path is a file; the command's
@@ -196,7 +192,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -221,7 +216,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $before = fileinode($this->artifact);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $exit = new RouteCompileCommand($router)->execute($input, new NullOutput());
 
         clearstatcache();
@@ -242,7 +236,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
 
         try {
             $input = new ArgvInput([$artifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
             $exit = new RouteCompileCommand($router)->execute($input, $output);
 
@@ -284,7 +277,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         ]);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         static::assertSame(ExitCode::SUCCESS->value, $command->execute($input, new NullOutput()));
 
         /** @var array<string, object|int> $rehydrated */
@@ -319,7 +311,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         ]);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $command->execute($input, new NullOutput());
 
         $contents = (string) file_get_contents($this->artifact);
@@ -340,7 +331,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
 
         $this->artifact = sys_get_temp_dir() . '/aot/empty_' . uniqid() . '.php';
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         new RouteCompileCommand($router)->execute($input, new NullOutput());
 
         static::assertStringContainsString("'allowed_classes' => false", (string) file_get_contents($this->artifact));

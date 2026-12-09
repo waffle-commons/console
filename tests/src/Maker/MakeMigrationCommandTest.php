@@ -152,6 +152,8 @@ final class MakeMigrationCommandTest extends TestCase
     public function testAnInputBoundByItsCallerIsReadAsIs(): void
     {
         $input = static::createStub(InputInterface::class);
+        // An unconfigured `static` method would answer a fresh stub without the returns configured here.
+        $input->method('withArgumentNames')->willReturnSelf();
         $input->method('getArgument')->willReturn('CreateTagsTable');
         $input->method('getOption')->willReturn($this->tempDir);
 

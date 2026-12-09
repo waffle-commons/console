@@ -71,7 +71,7 @@ final readonly class MakeMigrationCommand extends AbstractMakerCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->bindArgumentNames($input, ['name']);
+        $input = $this->bindArgumentNames($input, ['name']);
         $name = $input->getArgument('name');
 
         if ($name === null || mb_trim($name) === '') {

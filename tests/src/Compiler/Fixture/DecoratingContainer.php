@@ -24,12 +24,8 @@ final class DecoratingContainer implements ContainerInterface
     public function get(string $id): object
     {
         $this->resolved[] = $id;
-        $service = [$this->inner->get($id)];
-        if (!is_object($service[0])) {
-            throw new \RuntimeException(sprintf('Service "%s" is not an object.', $id));
-        }
 
-        return $service[0];
+        return $this->inner->get($id);
     }
 
     #[\Override]
@@ -38,8 +34,11 @@ final class DecoratingContainer implements ContainerInterface
         return $this->inner->has($id);
     }
 
+    /**
+     * @param object|class-string $concrete
+     */
     #[\Override]
-    public function set(string $id, object|callable|string $concrete): void
+    public function set(string $id, object|string $concrete): void
     {
         $this->inner->set($id, $concrete);
     }

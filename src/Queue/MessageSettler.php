@@ -59,11 +59,7 @@ final readonly class MessageSettler
 
         $failure = $this->handle($envelope, $handlers);
         if ($failure === null) {
-            $this->consumer->acknowledge($envelope);
-            $output->writeLine(
-                sprintf('  handled  %s %s', $envelope->id, $envelope->message::class),
-                Verbosity::VERBOSE,
-            );
+            $this->acknowledgeHandled($envelope, $output);
 
             return null;
         }
@@ -122,7 +118,10 @@ final readonly class MessageSettler
             // this one included. Stored before it is acknowledged: if the store fails, the message
             // stays on the queue.
             $this->failed->store($envelope->withNextAttempt($this->clock->now()), $reason);
-            $this->consumer->acknowledge($envelope);
+            if (!$this->acknowledgeStored($envelope, $context, $output)) {
+                return;
+            }
+
             $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', $context);
             $output->writeLine(sprintf(
                 '  failed   %s %s after %d attempt(s): %s',
@@ -136,7 +135,17 @@ final readonly class MessageSettler
         }
 
         $delay = $options->retryDelay($envelope);
-        $this->consumer->release($envelope, $options->retryAt($envelope, $this->clock->now()));
+        if (!$this->consumer->release($envelope, $options->retryAt($envelope, $this->clock->now()))) {
+            // Another worker reclaimed the delivery after the claim idle time and settled it: nothing was queued.
+            $this->logger->warning(
+                'queue:work did not release a failed message: another worker had already settled it.',
+                $context,
+            );
+            $this->printSettledElsewhere($envelope, $output);
+
+            return;
+        }
+
         $this->logger->warning(
             'queue:work released a failed message for another attempt.',
             $context
@@ -166,15 +175,19 @@ final readonly class MessageSettler
             'Its %d allowed deliveries are spent and the last was never settled: a worker stopped while holding it (a crash, a kill, memory exhaustion) or held it longer than the claim idle time. Given up without handling it again.',
             $envelope->attempts,
         );
-        // Stored before it is acknowledged: if the store fails, the message stays on the queue.
-        $this->failed->store($envelope, $reason);
-        $this->consumer->acknowledge($envelope);
-        $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', [
+        $context = [
             'id' => $envelope->id,
             'message' => $envelope->message::class,
             'queue' => $envelope->queue,
             'attempt' => $envelope->attempts,
-        ]);
+        ];
+        // Stored before it is acknowledged: if the store fails, the message stays on the queue.
+        $this->failed->store($envelope, $reason);
+        if (!$this->acknowledgeStored($envelope, $context, $output)) {
+            return;
+        }
+
+        $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', $context);
         $output->writeLine(sprintf(
             '  failed   %s %s after %d attempt(s): %s',
             $envelope->id,
@@ -182,5 +195,58 @@ final readonly class MessageSettler
             $envelope->attempts,
             $reason,
         ));
+    }
+
+    /**
+     * Acknowledges a handled delivery. When another worker settled it first, having reclaimed it after the claim
+     * idle time, the message may have been handled twice: that is logged, and printed instead of `handled`.
+     *
+     * @throws QueueExceptionInterface When the queue cannot record the settlement.
+     */
+    private function acknowledgeHandled(Envelope $envelope, OutputInterface $output): void
+    {
+        if (!$this->consumer->acknowledge($envelope)) {
+            $this->logger->warning('queue:work handled a message another worker had already settled: it may have been handled twice.', [
+                'id' => $envelope->id,
+                'message' => $envelope->message::class,
+                'queue' => $envelope->queue,
+            ]);
+            $this->printSettledElsewhere($envelope, $output);
+
+            return;
+        }
+
+        $output->writeLine(sprintf('  handled  %s %s', $envelope->id, $envelope->message::class), Verbosity::VERBOSE);
+    }
+
+    /**
+     * Acknowledges a delivery whose message the dead-letter store has just taken. When another worker settled it
+     * first, the stored record may duplicate a message handled or dead-lettered there. The record is kept, never
+     * removed: it may as well be the only one left.
+     *
+     * @param array<string, string|int|Throwable> $context
+     *
+     * @return bool Whether this call settled the delivery.
+     *
+     * @throws QueueExceptionInterface When the queue cannot record the settlement.
+     */
+    private function acknowledgeStored(Envelope $envelope, array $context, OutputInterface $output): bool
+    {
+        if ($this->consumer->acknowledge($envelope)) {
+            return true;
+        }
+
+        $this->logger->warning(
+            'queue:work dead-lettered a message another worker had already settled: the dead-letter record may be a duplicate, and it is kept.',
+            $context,
+        );
+        $this->printSettledElsewhere($envelope, $output);
+
+        return false;
+    }
+
+    private function printSettledElsewhere(Envelope $envelope, OutputInterface $output): void
+    {
+        $output->writeLine(sprintf('  settled elsewhere %s %s', $envelope->id, $envelope->message::class));
     }
 }

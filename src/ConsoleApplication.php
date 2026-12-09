@@ -13,6 +13,7 @@ use Waffle\Commons\Contracts\Console\ConsoleApplicationInterface;
 use Waffle\Commons\Contracts\Console\Constant;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
+use Waffle\Commons\Contracts\Console\Exception\CommandNotFoundExceptionInterface;
 use Waffle\Commons\Contracts\Console\Exception\InvalidArgumentExceptionInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 
@@ -110,25 +111,77 @@ final class ConsoleApplication implements ConsoleApplicationInterface
             return ExitCode::SUCCESS->value;
         }
 
+        // Built-in: `help <command>` prints the command's synopsis, then its help when it has one.
+        if ($commandName === Constant::COMMAND_HELP) {
+            return $this->help($this->argv[1] ?? null);
+        }
+
         $remaining = array_slice($this->argv, 1);
         $input = new ArgvInput($remaining);
 
         // Adjust verbosity from -v/-vv/-vvv/--verbose flags before dispatch.
         $this->configureVerbosity($input->getOptions());
 
+        $command = $this->lookUp($commandName);
+        if ($command === null) {
+            return ExitCode::USAGE->value;
+        }
+
         try {
-            $command = $this->find($commandName);
             return $command->execute($input, $this->output);
         } catch (Throwable $e) {
             $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
 
-            // A bad argument or option is a usage error (sysexits 64); anything else is a failure.
+            // A bad argument or option is a usage error (sysexits 64); anything else, a lookup the command makes
+            // itself included, is that command's failure (B1).
             return $e instanceof InvalidArgumentExceptionInterface ? ExitCode::USAGE->value : ExitCode::FAILURE->value;
         }
     }
 
     /**
-     * @param array<string, string|bool> $options
+     * The `help <command>` built-in (D-051, D-052): the command's synopsis, then its help when it has one.
+     * Without a command name it prints the command list, as `list` does.
+     */
+    private function help(?string $name): int
+    {
+        if ($name === null) {
+            $this->printUsage();
+
+            return ExitCode::SUCCESS->value;
+        }
+
+        $command = $this->lookUp($name);
+        if ($command === null) {
+            return ExitCode::USAGE->value;
+        }
+
+        $this->output->writeLine($command->getSynopsis());
+        $help = $command->getHelp();
+        if ($help !== '') {
+            $this->output->writeLine('');
+            $this->output->writeLine($help);
+        }
+
+        return ExitCode::SUCCESS->value;
+    }
+
+    /**
+     * The command a name requests at dispatch, or null after reporting the name as unknown: a usage error,
+     * which the caller answers with ExitCode::USAGE (64, B1).
+     */
+    private function lookUp(string $name): ?CommandInterface
+    {
+        try {
+            return $this->find($name);
+        } catch (CommandNotFoundExceptionInterface $e) {
+            $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
+
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, string|true> $options
      */
     private function configureVerbosity(array $options): void
     {

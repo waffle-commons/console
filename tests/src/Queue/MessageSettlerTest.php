@@ -28,6 +28,7 @@ use WaffleTests\Commons\Console\Helper\Queue\ScriptedConsumer;
 final class MessageSettlerTest extends AbstractTestCase
 {
     private const string NOW = '2026-11-22T10:00:00+00:00';
+    private const string SETTLED_ELSEWHERE = '  settled elsewhere one ' . Ping::class;
 
     public function testAHandledDeliveryIsAcknowledgedAndReportsNoFailure(): void
     {
@@ -71,12 +72,109 @@ final class MessageSettlerTest extends AbstractTestCase
         static::assertSame([], $failed->stored);
     }
 
-    private function settler(ScriptedConsumer $consumer, RecordingFailedStore $failed): MessageSettler
+    public function testAHandledDeliveryAnotherWorkerSettledIsReportedAsSettledElsewhere(): void
     {
+        // #25: the acknowledgement changed nothing, so the message may have been handled twice.
+        $consumer = new ScriptedConsumer([], settledElsewhere: true);
+        $logger = new RecordingLogger();
+        $output = new NullOutput();
+        $handler = new CallbackHandler(Ping::class, static function (): void {});
+
+        $failure = $this->settler($consumer, new RecordingFailedStore(), $logger)->settle(
+            $this->envelope(),
+            [Ping::class => $handler],
+            new WorkerOptions(),
+            $output,
+        );
+
+        static::assertNull($failure);
+        static::assertSame([], $consumer->acknowledged);
+        static::assertSame([self::SETTLED_ELSEWHERE], array_column($output->lines(), 0));
+        static::assertCount(1, $logger->records);
+        static::assertSame('warning', $logger->records[0][0] ?? null);
+        static::assertStringContainsString('handled twice', $logger->records[0][1]);
+    }
+
+    public function testAReleaseAnotherWorkerSettledQueuesNothingAndPrintsNoRetry(): void
+    {
+        $consumer = new ScriptedConsumer([], settledElsewhere: true);
+        $logger = new RecordingLogger();
+        $output = new NullOutput();
+        $boom = new RuntimeException('boom');
+        $handler = new CallbackHandler(Ping::class, static function () use ($boom): void {
+            throw $boom;
+        });
+
+        $failure = $this->settler($consumer, new RecordingFailedStore(), $logger)->settle(
+            $this->envelope(),
+            [Ping::class => $handler],
+            new WorkerOptions(maxAttempts: 3),
+            $output,
+        );
+
+        static::assertSame($boom, $failure);
+        static::assertSame([], $consumer->released);
+        static::assertSame([self::SETTLED_ELSEWHERE], array_column($output->lines(), 0));
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('did not release', $logger->records[0][1] ?? '');
+    }
+
+    public function testADeadLetterAnotherWorkerSettledIsKeptAndFlaggedAsAPossibleDuplicate(): void
+    {
+        $consumer = new ScriptedConsumer([], settledElsewhere: true);
+        $failed = new RecordingFailedStore();
+        $logger = new RecordingLogger();
+        $output = new NullOutput();
+        $handler = new CallbackHandler(Ping::class, static function (): void {
+            throw new RuntimeException('boom');
+        });
+
+        $this->settler($consumer, $failed, $logger)->settle(
+            $this->envelope(),
+            [Ping::class => $handler],
+            new WorkerOptions(maxAttempts: 1),
+            $output,
+        );
+
+        static::assertCount(1, $failed->stored);
+        static::assertSame([], $failed->removed);
+        static::assertSame([self::SETTLED_ELSEWHERE], array_column($output->lines(), 0));
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('may be a duplicate', $logger->records[0][1] ?? '');
+    }
+
+    public function testASpentDeliveryAnotherWorkerSettledIsKeptAndFlaggedAsAPossibleDuplicate(): void
+    {
+        $consumer = new ScriptedConsumer([], settledElsewhere: true);
+        $failed = new RecordingFailedStore();
+        $logger = new RecordingLogger();
+        $output = new NullOutput();
+        $spent = $this->envelope()->withNextAttempt(new DateTimeImmutable(self::NOW));
+
+        $failure = $this->settler($consumer, $failed, $logger)->settle(
+            $spent,
+            [],
+            new WorkerOptions(maxAttempts: 1),
+            $output,
+        );
+
+        static::assertNull($failure);
+        static::assertCount(1, $failed->stored);
+        static::assertSame([], $failed->removed);
+        static::assertSame([self::SETTLED_ELSEWHERE], array_column($output->lines(), 0));
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('may be a duplicate', $logger->records[0][1] ?? '');
+    }
+
+    private function settler(
+        ScriptedConsumer $consumer,
+        RecordingFailedStore $failed,
+        RecordingLogger $logger = new RecordingLogger(),
+    ): MessageSettler {
         $clock = static::createStub(ClockInterface::class);
         $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
 
-        return new MessageSettler($consumer, $failed, $clock, new RecordingLogger());
+        return new MessageSettler($consumer, $failed, $clock, $logger);
     }
 
     private function envelope(): Envelope

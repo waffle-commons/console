@@ -7,18 +7,18 @@ namespace Waffle\Commons\Console\Compiler;
 use ReflectionClass;
 use ReflectionIntersectionType;
 use ReflectionNamedType;
-use ReflectionObject;
 use ReflectionParameter;
 use ReflectionUnionType;
 use Throwable;
 use Waffle\Commons\Console\Exception\CompilerException;
+use Waffle\Commons\Contracts\Container\CompilableContainerInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 
 /**
  * Ahead-of-Time service-container compiler (AOT-01).
  *
- * Given a fully-booted, locked runtime container, the compiler reads its service
- * `definitions` map and emits PHP source for a generated class implementing
+ * Given a fully-booted, locked runtime container, the compiler reads its class
+ * definitions through `CompilableContainerInterface` (D-077) and emits PHP source for a generated class implementing
  * `Waffle\Commons\Contracts\Container\CompiledContainerInterface`.
  *
  * ## Design
@@ -90,7 +90,7 @@ final class ContainerCompiler
      * @param string             $runtimeContainer FQCN of the concrete container the generated
      *                                            class composes (and delegates passthroughs to).
      * @return string The generated PHP source (including the opening `<?php` tag).
-     * @throws CompilerException When the container exposes no inspectable definition map, or when
+     * @throws CompilerException When the container does not implement CompilableContainerInterface, or when
      *                           a definition is inlinable and the runtime container class has no
      *                           `memoise()` method or cannot be loaded.
      */
@@ -127,42 +127,24 @@ final class ContainerCompiler
     }
 
     /**
-     * Reads the private `definitions` map from any container instance via
-     * reflection — keeping this component dependent only on the container
-     * **contract**, never the concrete `Waffle\Commons\Container` package.
-     *
-     * Only the definitions whose concrete is a class name are kept: closures and
-     * pre-built objects are passthroughs, never inlined.
+     * Reads the class definitions through the build-time seam (D-077), keeping this component dependent only on
+     * the container **contract**, never the concrete `Waffle\Commons\Container` package. Closures and pre-built
+     * objects are passthroughs, never inlined: the container leaves them out.
      *
      * @return array<string, string> id => concrete class name
-     * @throws CompilerException
+     * @throws CompilerException When the container does not implement CompilableContainerInterface.
      */
     private function readDefinitions(ContainerInterface $container): array
     {
-        $reflection = new ReflectionObject($container);
-        if (!$reflection->hasProperty('definitions')) {
+        if (!$container instanceof CompilableContainerInterface) {
             throw new CompilerException(sprintf(
-                'Cannot compile container "%s": it does not expose an inspectable "definitions" map.',
-                $reflection->getName(),
+                'Cannot compile container "%s": it does not implement %s, so its class definitions cannot be read.',
+                $container::class,
+                CompilableContainerInterface::class,
             ));
         }
 
-        // The property is read untyped: it is kept in a one-element list and
-        // narrowed in place, never bound on its own.
-        $value = [$reflection->getProperty('definitions')->getValue($container)];
-        if (!is_array($value[0])) {
-            throw new CompilerException('Container "definitions" property is not an array.');
-        }
-
-        $definitions = [];
-        foreach (array_keys($value[0]) as $id) {
-            $concrete = [$value[0][$id] ?? null];
-            if (is_string($id) && is_string($concrete[0])) {
-                $definitions[$id] = $concrete[0];
-            }
-        }
-
-        return $definitions;
+        return $container->classDefinitions();
     }
 
     /**
@@ -262,7 +244,7 @@ final class ContainerCompiler
         );
         $lines[] = '{';
         if ($inlinable !== []) {
-            $lines[] = '    /** @var array<string, mixed> Fast path over the runtime container for the INLINED';
+            $lines[] = '    /** @var array<string, object> Fast path over the runtime container for the INLINED';
             $lines[] = '     * singletons ONLY: get() memoises them there through memoise(), so the runtime holds';
             $lines[] = '     * the same instances and its reset() covers them; passthroughs are never stored here.';
             $lines[] = '     * Identity persists across requests: nothing ever evicts this memo (SEC-04). */';
@@ -312,7 +294,7 @@ final class ContainerCompiler
         if ($inlinable === []) {
             return [
                 '    #[\\Override]',
-                '    public function get(string $id): mixed',
+                '    public function get(string $id): object',
                 '    {',
                 '        // No definition was inlinable: every id (closures, pre-registered',
                 '        // objects, autowire-by-class) delegates to the composed runtime',
@@ -331,7 +313,7 @@ final class ContainerCompiler
         $lines[] = '    ];';
         $lines[] = '';
         $lines[] = '    #[\\Override]';
-        $lines[] = '    public function get(string $id): mixed';
+        $lines[] = '    public function get(string $id): object';
         $lines[] = '    {';
         $lines[] = '        // Non-inlinable definitions (closures, pre-registered objects) and';
         $lines[] = '        // autowire-by-class delegate to the composed runtime container WITHOUT';
@@ -523,7 +505,7 @@ final class ContainerCompiler
     {
         return [
             '    #[\\Override]',
-            '    public function set(string $id, object|callable|string $concrete): void',
+            '    public function set(string $id, object|string $concrete): void',
             '    {',
             '        $this->runtime->set($id, $concrete);',
             '    }',

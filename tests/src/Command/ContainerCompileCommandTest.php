@@ -56,7 +56,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         );
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -97,7 +96,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             );
 
             $input = new ArgvInput([$this->artifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             // mkdir() emits a warning when its parent path is a file; the command's
@@ -133,7 +131,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             );
 
             $input = new ArgvInput([$dirAsArtifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             $exit = @$command->execute($input, $output);
@@ -146,13 +143,13 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         }
     }
 
-    public function testReportsFailureWhenContainerHasNoDefinitionsMap(): void
+    public function testReportsFailureWhenTheContainerIsNotCompilable(): void
     {
         $opaque = new class implements \Waffle\Commons\Contracts\Container\ContainerInterface {
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
-                return null;
+                return new \stdClass();
             }
 
             #[\Override]
@@ -162,7 +159,7 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             }
 
             #[\Override]
-            public function set(string $id, object|callable|string $concrete): void {}
+            public function set(string $id, object|string $concrete): void {}
 
             #[\Override]
             public function reset(): void {}
@@ -171,7 +168,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         $this->artifact = sys_get_temp_dir() . '/aot/never_' . uniqid() . '.php';
         $command = new ContainerCompileCommand($opaque);
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -223,7 +219,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             FakeRuntimeContainer::class,
         );
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $exit = $command->execute($input, new NullOutput());
 
         clearstatcache();
@@ -251,7 +246,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
                 FakeRuntimeContainer::class,
             );
             $input = new ArgvInput([$artifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
             $exit = $command->execute($input, $output);
 

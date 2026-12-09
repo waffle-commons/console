@@ -22,7 +22,7 @@ use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Cache\Exception\CacheExceptionInterface;
 use Waffle\Commons\Contracts\Console\CommandInterface;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
-use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\CompilableContainerInterface;
 use Waffle\Commons\Contracts\Container\Exception\ContainerExceptionInterface;
 use Waffle\Commons\Contracts\Data\Exception\DatabaseExceptionInterface;
 use Waffle\Commons\Contracts\Data\Migration\MigrationRunnerInterface;
@@ -158,18 +158,22 @@ final class CommandFailureTest extends AbstractTestCase
 }
 
 /**
- * A container whose definition map cannot be read: the compiler's read throws what it is given.
+ * A container whose class definitions cannot be read: classDefinitions() throws what it is given.
  */
-final class FailingDefinitionsContainer implements ContainerInterface
+final class FailingDefinitionsContainer implements CompilableContainerInterface
 {
-    /** @var array<string, string> */
-    public array $definitions {
-        get => throw $this->failure;
-    }
-
     public function __construct(
         private readonly Error|Exception $failure,
     ) {}
+
+    /**
+     * @return array<string, string>
+     */
+    #[\Override]
+    public function classDefinitions(): array
+    {
+        throw $this->failure;
+    }
 
     #[\Override]
     public function get(string $id): object
@@ -184,7 +188,7 @@ final class FailingDefinitionsContainer implements ContainerInterface
     }
 
     #[\Override]
-    public function set(string $id, object|callable|string $concrete): void {}
+    public function set(string $id, object|string $concrete): void {}
 
     #[\Override]
     public function reset(): void {}

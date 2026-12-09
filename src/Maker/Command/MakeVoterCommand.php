@@ -31,7 +31,7 @@ final readonly class MakeVoterCommand extends AbstractMakerCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->bindArgumentNames($input, ['name']);
+        $input = $this->bindArgumentNames($input, ['name']);
         $className = $input->getArgument('name');
 
         if ($className === null || mb_trim($className) === '') {

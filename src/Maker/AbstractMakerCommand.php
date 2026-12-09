@@ -7,7 +7,6 @@ namespace Waffle\Commons\Console\Maker;
 use Waffle\Commons\Console\Command\AbstractCommand;
 use Waffle\Commons\Console\Exception\ConsoleException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
-use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Utils\File\AtomicFile;
@@ -34,19 +33,15 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
     }
 
     /**
-     * Names the positional arguments of a command line, in order. Only the argv parser holds them by
-     * position: any other {@see InputInterface} (a test double, a programmatic call) already carries its
-     * arguments by name, and is left as it is.
+     * Names the positional arguments of a command line, in order, and returns the bound copy: the input itself
+     * never changes (D-061). An input that already carries its arguments by name (a test double, a programmatic
+     * call) keeps them.
      *
-     * @param list<string> $names
+     * @param list<non-empty-string> $names
      */
-    protected function bindArgumentNames(InputInterface $input, array $names): void
+    protected function bindArgumentNames(InputInterface $input, array $names): InputInterface
     {
-        if (!$input instanceof ArgvInput) {
-            return;
-        }
-
-        $input->bindArgumentNames($names);
+        return $input->withArgumentNames($names);
     }
 
     /**

@@ -138,6 +138,7 @@ final class MakerCommandsTest extends TestCase
         $content = (string) file_get_contents($expectedFile);
         static::assertStringContainsString('namespace TestApp\Security\Voter;', $content);
         static::assertStringContainsString('implements VoterInterface', $content);
+        static::assertStringContainsString('?object $subject = null', $content);
         static::assertStringContainsString('return false;', $content);
     }
 
@@ -210,6 +211,7 @@ final class MakerCommandsTest extends TestCase
         static::assertStringContainsString('namespace TestApp\Event\Listener;', $listenerContent);
         static::assertStringContainsString('OrderShippedListener', $listenerContent);
         static::assertStringContainsString('#[AsEventListener]', $listenerContent);
+        static::assertStringContainsString('implements EventListenerInterface', $listenerContent);
         static::assertStringContainsString('OrderShippedEvent $event', $listenerContent);
     }
 

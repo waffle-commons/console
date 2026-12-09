@@ -20,10 +20,8 @@ use WaffleTests\Commons\Console\Compiler\Fixture\FakeRuntimeContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\Greeter;
 use WaffleTests\Commons\Console\Compiler\Fixture\GreeterInterface;
 use WaffleTests\Commons\Console\Compiler\Fixture\IntersectionDependentService;
-use WaffleTests\Commons\Console\Compiler\Fixture\IntKeyedDefinitionsContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\LeafService;
 use WaffleTests\Commons\Console\Compiler\Fixture\MidService;
-use WaffleTests\Commons\Console\Compiler\Fixture\NonArrayDefinitionsContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\NullableUnionDependentService;
 use WaffleTests\Commons\Console\Compiler\Fixture\OptionalDependentService;
 use WaffleTests\Commons\Console\Compiler\Fixture\ResetCountingConsumer;
@@ -500,7 +498,7 @@ final class ContainerCompilerTest extends AbstractTestCase
             $input,
             'WaffleTests\\Commons\\Console\\Compiler\\Generated',
             'CompiledWithoutMemoise',
-            NonArrayDefinitionsContainer::class,
+            DecoratingContainer::class,
         );
     }
 
@@ -513,19 +511,19 @@ final class ContainerCompilerTest extends AbstractTestCase
             $input,
             'WaffleTests\\Commons\\Console\\Compiler\\Generated',
             'CompiledDelegateOnly',
-            NonArrayDefinitionsContainer::class,
+            DecoratingContainer::class,
         );
 
         static::assertStringNotContainsString('->memoise(', $source);
     }
 
-    public function testCompilingAContainerWithoutDefinitionsMapThrows(): void
+    public function testCompilingAContainerThatIsNotCompilableThrows(): void
     {
         $opaque = new class implements ContainerInterface {
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
-                return null;
+                return new \stdClass();
             }
 
             #[\Override]
@@ -535,13 +533,14 @@ final class ContainerCompilerTest extends AbstractTestCase
             }
 
             #[\Override]
-            public function set(string $id, object|callable|string $concrete): void {}
+            public function set(string $id, object|string $concrete): void {}
 
             #[\Override]
             public function reset(): void {}
         };
 
         $this->expectException(CompilerException::class);
+        $this->expectExceptionMessage('CompilableContainerInterface');
         new ContainerCompiler()->compile($opaque);
     }
 
@@ -726,34 +725,6 @@ final class ContainerCompilerTest extends AbstractTestCase
         static::assertSame(1.5, $service->ratio, 'float default must round-trip');
         static::assertSame('scalars', $service->label, 'string default must round-trip');
         static::assertSame(['a' => 1, 'b' => 2], $service->options, 'array default must round-trip');
-    }
-
-    public function testSkipsNonStringDefinitionIds(): void
-    {
-        // A definitions map mixing an int key with a string key: the compiler skips
-        // the non-string id and still inlines the string-keyed concrete.
-        $source = new ContainerCompiler()->compile(
-            new IntKeyedDefinitionsContainer(),
-            'WaffleTests\\Commons\\Console\\Compiler\\Generated',
-            'CompiledIntKeyed',
-            FakeRuntimeContainer::class,
-        );
-
-        static::assertStringContainsString(
-            sprintf("'%s' => new \\%s()", $this->sourceQuotedKey(LeafService::class), LeafService::class),
-            $source,
-            'the string-keyed concrete must still be inlined',
-        );
-        // The numeric id is never emitted as a quoted match key.
-        static::assertStringNotContainsString('            0 => ', $source);
-    }
-
-    public function testThrowsWhenDefinitionsPropertyIsNotAnArray(): void
-    {
-        $this->expectException(CompilerException::class);
-        $this->expectExceptionMessage('not an array');
-
-        new ContainerCompiler()->compile(new NonArrayDefinitionsContainer());
     }
 
     /**

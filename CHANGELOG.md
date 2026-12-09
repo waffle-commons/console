@@ -9,6 +9,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ### Added
 - `queue:failed` (`QueueFailedCommand`): lists the dead letters without their payload, removes one (`--remove=<id>`) or purges those it lists (`--purge`).
+- `help <command>`: prints the command's synopsis, then its help when it has any; `help` alone lists the commands, as `list` does (D-051, D-052, D-056).
+- `ArgvInput::withArgumentNames()`: a copy whose positional values are bound, in order, to the names given. The input itself never changes, a new call replaces the earlier binding, and the positional values beyond the names stay unbound (`getRawArguments()` only) (D-061).
+
+### Deprecated
+- `ArgvInput::bindArgumentNames()`: it mutates the input; use `withArgumentNames()`; removed in 1.0.0-RC1 (D-061).
 
 ### Security
 - S-B1-02 (MEDIUM, queue).
@@ -33,6 +38,13 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
+- An unknown command exits with the usage code (64) at dispatch, `help <command>` included. A `CommandNotFoundExceptionInterface` thrown from a command's own `execute()` stays that command's failure (1) (D-050, D-059, D-060).
+- `route:compile`, `container:compile` and the Maker bind their arguments on a copy (`withArgumentNames()`). `AbstractMakerCommand::bindArgumentNames()` returns that copy and binds any input, not only an `ArgvInput`: a maker reads its arguments from the input it returns (D-061).
+- `ArgvInput::getOptions()` is typed `array<string, string|true>`: a bare flag is `true`, never `false` (D-063).
+- The container compiler reads the class definitions through `CompilableContainerInterface::classDefinitions()` instead of reflecting a private `definitions` property, and refuses any other container with a `CompilerException` (D-077).
+- The class `container:compile` generates declares `get(string $id): object` and `set(string $id, object|string $concrete)`, as the 0.1.0-beta8 `ContainerInterface` does (D-074). Regenerate the artefact after upgrading: one generated before 0.1.0-beta8 declares `get(): mixed`, which PHP refuses when it loads the class.
+- `queue:work` follows the result of `acknowledge()` and `release()`. A delivery another worker settled first prints `settled elsewhere` instead of `handled`, `retry` or `failed`, with a warning in the log; a dead letter stored for it is kept, never removed, and logged as a possible duplicate (D-117 to D-119).
+- The Maker's listener stub implements `EventListenerInterface`, the marker discovery registers listeners by (D-099), and its voter stub types the subject `?object` (D-152).
 ### Fixed
 - `route:compile` lets its artifact rehydrate exactly the classes the payload holds, so a format-2 trie artifact (its nodes, placeholders and patterns) reads back whole (M-http-10 follow-up).
 - `route:compile <artifact-path>` writes to the path it is given; from `bin/waffle` it ignored it and wrote `var/cache/routes.trie.php`.

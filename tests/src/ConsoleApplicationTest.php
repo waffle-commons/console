@@ -96,13 +96,107 @@ final class ConsoleApplicationTest extends AbstractTestCase
         static::assertTrue($command->invoked);
     }
 
-    public function testUnknownCommandSurfacedAsFailureExitCode(): void
+    public function testAnUnknownCommandIsAUsageErrorAtDispatch(): void
     {
+        // B1: a name the application does not know exits 64 (sysexits EX_USAGE).
         $output = new NullOutput();
         $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'unknown']);
 
-        static::assertSame(ExitCode::FAILURE->value, $app->run());
+        static::assertSame(ExitCode::USAGE->value, $app->run());
         static::assertNotEmpty($output->errors());
+    }
+
+    public function testACommandNotFoundEscapingExecuteIsThatCommandsFailure(): void
+    {
+        // B1: only the lookup at dispatch is a usage error; a lookup the command makes itself is its failure.
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'cache:warm']);
+        $app->add(self::documented('', new CommandNotFoundException(requestedCommand: 'cache:clear')));
+
+        static::assertSame(ExitCode::FAILURE->value, $app->run());
+    }
+
+    public function testHelpPrintsTheSynopsisThenTheHelp(): void
+    {
+        // D-051, D-052: `help <command>` prints getSynopsis(), then getHelp() when it is not empty.
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'help', 'cache:warm']);
+        $app->add(self::documented('Fills every pool before the first request.'));
+
+        static::assertSame(ExitCode::SUCCESS->value, $app->run());
+        static::assertSame(
+            ['cache:warm [--pool=<name>]', '', 'Fills every pool before the first request.'],
+            array_column($output->lines(), 0),
+        );
+    }
+
+    public function testHelpWithoutHelpTextPrintsTheSynopsisOnly(): void
+    {
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'help', 'cache:warm']);
+        $app->add(self::documented(''));
+
+        static::assertSame(ExitCode::SUCCESS->value, $app->run());
+        static::assertSame(['cache:warm [--pool=<name>]'], array_column($output->lines(), 0));
+    }
+
+    public function testHelpForAnUnknownCommandIsAUsageError(): void
+    {
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'help', 'nope']);
+
+        static::assertSame(ExitCode::USAGE->value, $app->run());
+        static::assertNotEmpty($output->errors());
+        static::assertSame([], $output->lines());
+    }
+
+    public function testHelpAloneListsTheCommands(): void
+    {
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'help']);
+        $app->add(self::documented(''));
+
+        static::assertSame(ExitCode::SUCCESS->value, $app->run());
+        static::assertContains('Available commands:', array_column($output->lines(), 0));
+    }
+
+    private static function documented(string $help, ?\Throwable $failure = null): CommandInterface
+    {
+        return new class($help, $failure) implements CommandInterface {
+            public function __construct(
+                private readonly string $help,
+                private readonly ?\Throwable $failure,
+            ) {}
+
+            public function getName(): string
+            {
+                return 'cache:warm';
+            }
+
+            public function getDescription(): string
+            {
+                return 'Warms the cache.';
+            }
+
+            public function getHelp(): string
+            {
+                return $this->help;
+            }
+
+            public function getSynopsis(): string
+            {
+                return 'cache:warm [--pool=<name>]';
+            }
+
+            public function execute(InputInterface $input, OutputInterface $output): int
+            {
+                if ($this->failure !== null) {
+                    throw $this->failure;
+                }
+
+                return ExitCode::SUCCESS->value;
+            }
+        };
     }
 
     public function testCommandThrowingThrowableProducesFailureExit(): void

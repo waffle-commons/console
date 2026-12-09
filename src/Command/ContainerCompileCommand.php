@@ -6,7 +6,6 @@ namespace Waffle\Commons\Console\Command;
 
 use RuntimeException;
 use Waffle\Commons\Console\Compiler\ContainerCompiler;
-use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -68,11 +67,9 @@ final readonly class ContainerCompileCommand extends AbstractCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
-        // A command line holds its arguments by position: name the first one. Any other input already
-        // carries its arguments by name.
-        if ($input instanceof ArgvInput) {
-            $input->bindArgumentNames(['artifact-path']);
-        }
+        // A command line holds its arguments by position: name the first one, on a bound copy (D-061). An
+        // input that already carries its arguments by name keeps them.
+        $input = $input->withArgumentNames(['artifact-path']);
 
         $artifactPath = $input->getArgument('artifact-path') ?? self::DEFAULT_ARTIFACT;
 
