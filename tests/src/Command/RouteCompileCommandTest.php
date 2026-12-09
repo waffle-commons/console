@@ -13,6 +13,8 @@ use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Contracts\Routing\RouterInterface;
 use WaffleTests\Commons\Console\AbstractTestCase;
+use WaffleTests\Commons\Console\Command\Fixture\PlaceholderFixture;
+use WaffleTests\Commons\Console\Command\Fixture\TrieNodeFixture;
 
 #[CoversClass(RouteCompileCommand::class)]
 #[AllowMockObjectsWithoutExpectations]
@@ -74,7 +76,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -101,7 +102,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $command->execute($input, $output);
@@ -144,7 +144,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
         ]);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -170,7 +169,6 @@ final class RouteCompileCommandTest extends AbstractTestCase
             $command = new RouteCompileCommand($router);
 
             $input = new ArgvInput([$path]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             // mkdir() emits a warning when its parent path is a file; the command's
@@ -194,12 +192,172 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $command = new RouteCompileCommand($router);
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
 
         static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
+    }
+
+    public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void
+    {
+        // S-A08-03: a reader never sees a truncated artefact, so the old file is replaced (a new inode), not
+        // truncated and rewritten.
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $this->artifact = sys_get_temp_dir() . '/aot/atomic_' . uniqid() . '.php';
+        if (!is_dir(dirname($this->artifact))) {
+            mkdir(dirname($this->artifact), 0o775, true);
+        }
+        file_put_contents($this->artifact, '<?php return [];');
+        clearstatcache();
+        $before = fileinode($this->artifact);
+
+        $input = new ArgvInput([$this->artifact]);
+        $exit = new RouteCompileCommand($router)->execute($input, new NullOutput());
+
+        clearstatcache();
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertNotSame($before, fileinode($this->artifact));
+    }
+
+    public function testAFailedWriteLeavesThePreviousArtifactIntact(): void
+    {
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $directory = sys_get_temp_dir() . '/aot_ro_' . uniqid();
+        mkdir($directory, 0o775, true);
+        $artifact = $directory . '/routes.trie.php';
+        file_put_contents($artifact, '<?php return [];');
+        chmod($directory, 0o555);
+
+        try {
+            $input = new ArgvInput([$artifact]);
+            $output = new NullOutput();
+            $exit = new RouteCompileCommand($router)->execute($input, $output);
+
+            static::assertSame(ExitCode::CONFIG->value, $exit);
+            static::assertSame('<?php return [];', file_get_contents($artifact));
+            static::assertSame([], glob($directory . '/*.tmp'));
+        } finally {
+            chmod($directory, 0o775);
+            unlink($artifact);
+            rmdir($directory);
+        }
+    }
+
+    public function testATrieArtifactRehydratesItsWholeObjectGraph(): void
+    {
+        // A format-2 trie artifact holds a node graph (children and placeholders in private properties), not only
+        // routes: every object must come back as itself, never as __PHP_Incomplete_Class.
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $show = new MatchedRoute(
+            className: 'App\\Controller\\User',
+            method: 'show',
+            arguments: [],
+            path: '/users/{id}',
+            name: 'users_show',
+        );
+        $this->artifact = sys_get_temp_dir() . '/aot/graph_' . uniqid() . '.php';
+        $command = new RouteCompileCommand($router, static fn(): array => [
+            'format' => 2,
+            'root' => new TrieNodeFixture(static: [
+                'users' => new TrieNodeFixture(dynamic: [
+                    '{id}' => [
+                        'placeholder' => new PlaceholderFixture('id'),
+                        'node' => new TrieNodeFixture(routes: [['order' => 1, 'route' => $show]]),
+                    ],
+                ]),
+            ]),
+        ]);
+
+        $input = new ArgvInput([$this->artifact]);
+        static::assertSame(ExitCode::SUCCESS->value, $command->execute($input, new NullOutput()));
+
+        /** @var array<string, object|int> $rehydrated */
+        $rehydrated = require $this->artifact;
+        static::assertSame(2, $rehydrated['format'] ?? null);
+        $root = $rehydrated['root'] ?? null;
+        static::assertInstanceOf(TrieNodeFixture::class, $root);
+        $users = $root->child('users');
+        static::assertInstanceOf(TrieNodeFixture::class, $users);
+        static::assertInstanceOf(PlaceholderFixture::class, $users->placeholder('{id}'));
+        $leaf = $users->child('{id}');
+        static::assertInstanceOf(TrieNodeFixture::class, $leaf);
+        static::assertSame('users_show', $leaf->firstRoute()?->name);
+    }
+
+    public function testTheArtifactAllowsExactlyTheClassesItHolds(): void
+    {
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $home = new MatchedRoute(
+            className: 'App\\Controller\\Home',
+            method: 'index',
+            arguments: [],
+            path: '/',
+            name: 'home',
+        );
+        $this->artifact = sys_get_temp_dir() . '/aot/allowed_' . uniqid() . '.php';
+        $command = new RouteCompileCommand($router, static fn(): array => [
+            'format' => 2,
+            'root' => new TrieNodeFixture(routes: [['order' => 0, 'route' => $home]]),
+        ]);
+
+        $input = new ArgvInput([$this->artifact]);
+        $command->execute($input, new NullOutput());
+
+        $contents = (string) file_get_contents($this->artifact);
+        $match = [];
+        static::assertSame(1, preg_match("/'allowed_classes' => \\[(.*)\\]\\]\\);/", $contents, $match));
+        $allowed = array_map('trim', explode(',', $match[1] ?? ''));
+        sort($allowed);
+        static::assertSame(
+            ['\\' . TrieNodeFixture::class . '::class', '\\' . MatchedRoute::class . '::class'],
+            $allowed,
+        );
+    }
+
+    public function testAnArtifactWithoutObjectsAllowsNoClass(): void
+    {
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn([]);
+
+        $this->artifact = sys_get_temp_dir() . '/aot/empty_' . uniqid() . '.php';
+        $input = new ArgvInput([$this->artifact]);
+        new RouteCompileCommand($router)->execute($input, new NullOutput());
+
+        static::assertStringContainsString("'allowed_classes' => false", (string) file_get_contents($this->artifact));
+        static::assertSame([], require $this->artifact);
+    }
+
+    public function testHonoursThePositionalPathOfACommandLine(): void
+    {
+        // As `bin/waffle route:compile <path>` passes it: raw argv, no names bound by the caller.
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willReturn($this->fixtureRoutes());
+
+        $this->artifact = sys_get_temp_dir() . '/aot/positional_' . uniqid() . '.php';
+        $exit = new RouteCompileCommand($router)->execute(new ArgvInput([$this->artifact]), new NullOutput());
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertFileExists($this->artifact);
+    }
+
+    public function testThePayloadTypesCarryNoMixed(): void
+    {
+        // M-console-ops-06: the trie payload is a string-keyed array of serialisable values, never `mixed`.
+        $class = new \ReflectionClass(RouteCompileCommand::class);
+        $constructor = $class->getConstructor();
+        static::assertNotNull($constructor);
+
+        static::assertStringNotContainsString('mixed', (string) $constructor->getDocComment());
+        static::assertStringNotContainsString('mixed', (string) $class->getMethod('writeArtifact')->getDocComment());
     }
 }

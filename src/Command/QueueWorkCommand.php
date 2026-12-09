@@ -9,12 +9,11 @@ use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use Throwable;
 use Waffle\Commons\Console\Exception\ConsoleException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
+use Waffle\Commons\Console\Queue\MessageSettler;
 use Waffle\Commons\Console\Queue\WorkerOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
-use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Queue\Envelope;
@@ -158,19 +157,26 @@ final readonly class QueueWorkCommand extends AbstractCommand
      */
     private function work(WorkerOptions $options, array $handlers, OutputInterface $output, int &$signal): int
     {
+        $settler = new MessageSettler($this->consumer, $this->failed, $this->clock, $this->logger);
         $settled = 0;
+        $limit = null;
         try {
-            while ($signal === 0) {
+            while ($signal === 0 && $limit === null) {
                 $envelope = $this->consumer->receive($options->queue, $options->waitMs);
                 if ($envelope !== null) {
-                    $this->process($envelope, $handlers, $options, $output);
+                    $this->process($settler, $envelope, $handlers, $options, $output);
                     $settled++;
                 }
 
-                $limit = $this->limitReached($options, $settled);
-                if ($limit !== null) {
-                    return $this->stop($output, $limit, $settled);
-                }
+                // A limit reached stops the worker, so that its supervisor starts a fresh process.
+                $limit = match (true) {
+                    $settled >= $options->maxMessages => sprintf('%d message(s) settled', $settled),
+                    memory_get_usage(true) >= $options->memoryLimitBytes() => sprintf(
+                        'memory limit of %d MB reached',
+                        $options->memoryLimitMb,
+                    ),
+                    default => null,
+                };
             }
         } catch (QueueExceptionInterface $failure) {
             $this->logger->error('queue:work stopped: the queue failed.', ['exception' => $failure]);
@@ -179,11 +185,15 @@ final readonly class QueueWorkCommand extends AbstractCommand
             return ExitCode::FAILURE->value;
         }
 
-        return $this->stop($output, $signal === SIGINT ? 'SIGINT' : 'SIGTERM', $settled);
+        $reason = $limit ?? ($signal === SIGINT ? 'SIGINT' : 'SIGTERM');
+        $this->logger->info('queue:work stopped.', ['reason' => $reason, 'settled' => $settled]);
+        $output->writeLine(sprintf('Stopped (%s) after %d message(s).', $reason, $settled));
+
+        return ExitCode::SUCCESS->value;
     }
 
     /**
-     * Handles one delivery and settles it, then resets the container.
+     * Settles one delivery inside its consumer span, then resets the container.
      *
      * @param array<string, MessageHandlerInterface> $handlers
      *
@@ -192,8 +202,13 @@ final readonly class QueueWorkCommand extends AbstractCommand
     #[WorkerSafe(
         reason: 'one span per message from the injected tracer, ended in finally: its attributes and status go to that span only, and nothing survives the message',
     )]
-    private function process(Envelope $envelope, array $handlers, WorkerOptions $options, OutputInterface $output): void
-    {
+    private function process(
+        MessageSettler $settler,
+        Envelope $envelope,
+        array $handlers,
+        WorkerOptions $options,
+        OutputInterface $output,
+    ): void {
         $span = $this->tracer->startSpan(
             'process ' . $envelope->queue,
             SpanKind::Consumer,
@@ -204,128 +219,15 @@ final readonly class QueueWorkCommand extends AbstractCommand
         $span->setAttribute('messaging.message.id', $envelope->id);
 
         try {
-            $failure = $this->handle($envelope, $handlers);
-            if ($failure === null) {
-                $this->consumer->acknowledge($envelope);
-                $output->writeLine(
-                    sprintf('  handled  %s %s', $envelope->id, $envelope->message::class),
-                    Verbosity::VERBOSE,
-                );
-
-                return;
+            $failure = $settler->settle($envelope, $handlers, $options, $output);
+            if ($failure !== null) {
+                $span->recordException($failure);
+                $span->setStatus(SpanStatus::Error);
             }
-
-            $span->recordException($failure);
-            $span->setStatus(SpanStatus::Error);
-            $this->settleFailure($envelope, $failure, $options, $output);
         } finally {
             $span->end();
             $this->resettable->reset();
         }
-    }
-
-    /**
-     * Hands the message to the handler of its class. A failure is returned
-     * rather than thrown: whatever its class, it fails this delivery only, and
-     * never stops the worker.
-     *
-     * @param array<string, MessageHandlerInterface> $handlers
-     */
-    private function handle(Envelope $envelope, array $handlers): ?Throwable
-    {
-        $class = $envelope->message::class;
-        try {
-            $handler = $handlers[$class] ?? throw new ConsoleException(sprintf(
-                'No handler is registered for %s.',
-                $class,
-            ));
-            $handler->handle($envelope->message, $envelope);
-        } catch (Throwable $failure) {
-            return $failure;
-        }
-
-        return null;
-    }
-
-    /**
-     * Releases a failed delivery for another attempt, or dead-letters the
-     * message once its attempts are spent.
-     *
-     * @throws QueueExceptionInterface When the queue or the dead-letter store cannot take it.
-     */
-    private function settleFailure(
-        Envelope $envelope,
-        Throwable $failure,
-        WorkerOptions $options,
-        OutputInterface $output,
-    ): void {
-        $reason = sprintf('%s: %s', $failure::class, $failure->getMessage());
-        $context = [
-            'id' => $envelope->id,
-            'message' => $envelope->message::class,
-            'queue' => $envelope->queue,
-            'attempt' => $envelope->attempts + 1,
-            'exception' => $failure,
-        ];
-
-        if ($options->exhausts($envelope)) {
-            // Kept as it would be delivered again, so that its attempts count every failed delivery,
-            // this one included. Stored before it is acknowledged: if the store fails, the message
-            // stays on the queue.
-            $this->failed->store($envelope->withNextAttempt($this->clock->now()), $reason);
-            $this->consumer->acknowledge($envelope);
-            $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', $context);
-            $output->writeLine(sprintf(
-                '  failed   %s %s after %d attempt(s): %s',
-                $envelope->id,
-                $envelope->message::class,
-                $envelope->attempts + 1,
-                $reason,
-            ));
-
-            return;
-        }
-
-        $delay = $options->retryDelay($envelope);
-        $this->consumer->release($envelope, $options->retryAt($envelope, $this->clock->now()));
-        $this->logger->warning(
-            'queue:work released a failed message for another attempt.',
-            $context
-            + [
-                'retry_in_s' => $delay,
-            ],
-        );
-        $output->writeLine(sprintf(
-            '  retry    %s %s in %d s: %s',
-            $envelope->id,
-            $envelope->message::class,
-            $delay,
-            $reason,
-        ));
-    }
-
-    /**
-     * Why the worker should stop and be restarted, or null to go on.
-     */
-    private function limitReached(WorkerOptions $options, int $settled): ?string
-    {
-        if ($settled >= $options->maxMessages) {
-            return sprintf('%d message(s) settled', $settled);
-        }
-
-        if (memory_get_usage(true) >= $options->memoryLimitBytes()) {
-            return sprintf('memory limit of %d MB reached', $options->memoryLimitMb);
-        }
-
-        return null;
-    }
-
-    private function stop(OutputInterface $output, string $reason, int $settled): int
-    {
-        $this->logger->info('queue:work stopped.', ['reason' => $reason, 'settled' => $settled]);
-        $output->writeLine(sprintf('Stopped (%s) after %d message(s).', $reason, $settled));
-
-        return ExitCode::SUCCESS->value;
     }
 
     /**

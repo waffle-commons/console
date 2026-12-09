@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Maker\Command;
 
 use Psr\Clock\ClockInterface;
+use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -69,11 +71,11 @@ final readonly class MakeMigrationCommand extends AbstractMakerCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->bindArgumentNames($input, ['name']);
+        $input = $this->bindArgumentNames($input, ['name']);
         $name = $input->getArgument('name');
 
         if ($name === null || mb_trim($name) === '') {
-            throw new \InvalidArgumentException('[ERROR] Migration name is required (e.g. CreateOrdersTable).');
+            throw new InvalidArgumentException('[ERROR] Migration name is required (e.g. CreateOrdersTable).');
         }
         $this->assertValidIdentifier($name, 'migration name');
 
@@ -113,7 +115,7 @@ final readonly class MakeMigrationCommand extends AbstractMakerCommand
     /**
      * `Version<YYYYMMDD><NN>_<Name>`, NN being the day's next number not yet used in `$directory`.
      *
-     * @throws \RuntimeException When the day already has a migration numbered 99.
+     * @throws ConsoleException When the day already has a migration numbered 99.
      */
     private function nextVersion(string $directory, string $name): string
     {
@@ -126,7 +128,7 @@ final readonly class MakeMigrationCommand extends AbstractMakerCommand
         }
 
         if ($last >= self::MAX_PER_DAY) {
-            throw new \RuntimeException(sprintf(
+            throw new ConsoleException(sprintf(
                 '[ERROR] %s already has a migration numbered %d: no version is left for that day.',
                 $prefix,
                 self::MAX_PER_DAY,

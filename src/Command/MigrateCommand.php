@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Contracts\Data\Exception\DatabaseExceptionInterface;
 use Waffle\Commons\Contracts\Data\Migration\MigrationRunnerInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
 
@@ -88,7 +89,7 @@ final readonly class MigrateCommand extends AbstractCommand
             $output->writeLine(sprintf('Done — %d migration(s) applied.', count($applied)));
 
             return ExitCode::SUCCESS->value;
-        } catch (Throwable $failure) {
+        } catch (DatabaseExceptionInterface|RuntimeException $failure) {
             $output->writeError(sprintf('[db:migrate] %s', $failure->getMessage()));
 
             return ExitCode::FAILURE->value;

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Maker;
 
 use Waffle\Commons\Console\Command\AbstractCommand;
-use Waffle\Commons\Console\Input\ArgvInput;
+use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Utils\File\AtomicFile;
+use Waffle\Commons\Utils\File\PhpLint;
 use Waffle\Commons\Utils\Service\ClassParser;
 
 /**
@@ -30,19 +33,15 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
     }
 
     /**
-     * Names the positional arguments of a command line, in order. Only the argv parser holds them by
-     * position: any other {@see InputInterface} (a test double, a programmatic call) already carries its
-     * arguments by name, and is left as it is.
+     * Names the positional arguments of a command line, in order, and returns the bound copy: the input itself
+     * never changes (D-061). An input that already carries its arguments by name (a test double, a programmatic
+     * call) keeps them.
      *
-     * @param list<string> $names
+     * @param list<non-empty-string> $names
      */
-    protected function bindArgumentNames(InputInterface $input, array $names): void
+    protected function bindArgumentNames(InputInterface $input, array $names): InputInterface
     {
-        if (!$input instanceof ArgvInput) {
-            return;
-        }
-
-        $input->bindArgumentNames($names);
+        return $input->withArgumentNames($names);
     }
 
     /**
@@ -61,12 +60,12 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * grammar allows can break out of a stub) and path traversal (no `/`,
      * `.`, or null byte can ever reach a filesystem path built from it).
      *
-     * @throws \InvalidArgumentException When `$name` is not a valid PHP identifier.
+     * @throws InvalidArgumentException When `$name` is not a valid PHP identifier.
      */
     protected function assertValidIdentifier(string $name, string $label = 'name'): void
     {
         if (preg_match(self::CLASS_NAME_PATTERN, $name) !== 1) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidArgumentException(sprintf(
                 '[ERROR] Invalid %s "%s": must be a valid PHP identifier (e.g. UserController).',
                 $label,
                 $name,
@@ -85,13 +84,13 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * rejecting those two (plus control bytes, on general hygiene grounds)
      * is precise for this context and permissive on everything else.
      *
-     * @throws \InvalidArgumentException When `$value` carries a quote,
+     * @throws InvalidArgumentException When `$value` carries a quote,
      *         backslash, or control character.
      */
     protected function assertSafeForQuotedStub(string $value, string $label): void
     {
         if (str_contains($value, "'") || str_contains($value, '\\') || preg_match('/[\x00-\x1F]/', $value) === 1) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidArgumentException(sprintf(
                 '[ERROR] Invalid %s "%s": must not contain a quote, backslash, or control character.',
                 $label,
                 $value,
@@ -106,16 +105,12 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
      * own, anything that isn't strictly digits (and an optional leading `-`)
      * is arbitrary PHP source at that position.
      *
-     * @throws \InvalidArgumentException When `$value` is not a plain integer.
+     * @throws InvalidArgumentException When `$value` is not a plain integer.
      */
     protected function assertValidInteger(string $value, string $label): void
     {
         if (preg_match(self::INTEGER_PATTERN, $value) !== 1) {
-            throw new \InvalidArgumentException(sprintf(
-                '[ERROR] Invalid %s "%s": must be an integer.',
-                $label,
-                $value,
-            ));
+            throw new InvalidArgumentException(sprintf('[ERROR] Invalid %s "%s": must be an integer.', $label, $value));
         }
     }
 
@@ -178,7 +173,7 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         }
 
         if ($composerJsonPath === null) {
-            throw new \RuntimeException("composer.json not found in parent directories of {$targetDir}.");
+            throw new ConsoleException("composer.json not found in parent directories of {$targetDir}.");
         }
 
         $resolvedNamespace = Psr4Roots::of($composerJsonPath)->namespaceOf($targetDir);
@@ -203,7 +198,7 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         }
 
         if ($resolvedNamespace === '') {
-            throw new \RuntimeException("Could not resolve PSR-4 namespace for directory {$targetDir}.");
+            throw new ConsoleException("Could not resolve PSR-4 namespace for directory {$targetDir}.");
         }
 
         return [
@@ -239,62 +234,33 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
         $dir = dirname($filepath);
         if (!is_dir($dir)) {
             if (!mkdir($dir, 0o755, true) && !is_dir($dir)) {
-                throw new \RuntimeException("Could not create directory: {$dir}");
+                throw new ConsoleException("Could not create directory: {$dir}");
             }
         }
 
         if (file_exists($filepath) && !$force) {
-            throw new \RuntimeException("Target file already exists: {$filepath}. Use --force (-f) to overwrite.");
+            throw new ConsoleException("Target file already exists: {$filepath}. Use --force (-f) to overwrite.");
         }
 
-        // Atomic writing using temp file and rename (Anti-OWASP A05:2021); the
-        // unpredictable suffix avoids a guessable temp path (DX-01).
-        $tmpFile = $filepath . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        if (file_put_contents($tmpFile, $content) === false) {
-            throw new \RuntimeException("Failed to write to temporary file: {$tmpFile}");
-        }
+        // Whole or not at all (utils' AtomicFile: an unpredictable temporary name, removed on failure), and
+        // generated PHP is linted out of process before it is ever placed at its final path.
+        $lintFailed = false;
+        $verify = $lintAsPhp
+            ? static function (string $temporary) use (&$lintFailed): bool {
+                $lintFailed = !PhpLint::passes($temporary);
 
-        if ($lintAsPhp && !$this->hasValidSyntax($tmpFile)) {
-            unlink($tmpFile);
-            throw new \RuntimeException(
-                "Generated content for {$filepath} failed a PHP syntax check; refusing to write it.",
+                return !$lintFailed;
+            }
+            : null;
+        if (!AtomicFile::write($filepath, $content, verify: $verify)) {
+            throw new ConsoleException(
+                $lintFailed
+                    ? "Generated content for {$filepath} failed a PHP syntax check; refusing to write it."
+                    : "Failed to write {$filepath} atomically.",
             );
         }
 
-        if (!rename($tmpFile, $filepath)) {
-            unlink($tmpFile);
-            throw new \RuntimeException("Failed to atomically rename {$tmpFile} to {$filepath}");
-        }
-
         $output->writeLine("[SUCCESS] File successfully generated: {$filepath}");
-    }
-
-    /**
-     * Lints generated PHP via `php -l` before it is ever placed at its final
-     * path — a defense-in-depth backstop (codegen-injection hardening) behind
-     * whatever identifier/type-hint grammars individual generators enforce.
-     * Runs out-of-process (no shell involved: the command is passed as an
-     * array) so a syntax error is caught even if a generator's own validation
-     * has a gap.
-     */
-    private function hasValidSyntax(string $path): bool
-    {
-        $pipes = [];
-        $process = proc_open([PHP_BINARY, '-l', $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-
-        if ($process === false) {
-            throw new \RuntimeException('Failed to spawn the PHP syntax checker.');
-        }
-
-        // Must drain every pipe before closing it: an unread pipe can make the
-        // child receive SIGPIPE while writing its "No syntax errors" message,
-        // turning a genuinely valid file into a false-positive lint failure.
-        foreach ($pipes as $pipe) {
-            stream_get_contents($pipe);
-            fclose($pipe);
-        }
-
-        return proc_close($process) === 0;
     }
 
     /**
@@ -304,11 +270,11 @@ abstract readonly class AbstractMakerCommand extends AbstractCommand
     {
         $stubPath = __DIR__ . '/Stubs/' . $name . '.stub';
         if (!file_exists($stubPath)) {
-            throw new \RuntimeException("Stub not found: {$stubPath}");
+            throw new ConsoleException("Stub not found: {$stubPath}");
         }
         $content = file_get_contents($stubPath);
         if ($content === false) {
-            throw new \RuntimeException("Failed to read stub file: {$stubPath}");
+            throw new ConsoleException("Failed to read stub file: {$stubPath}");
         }
         return $content;
     }

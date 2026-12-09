@@ -7,18 +7,18 @@ namespace Waffle\Commons\Console\Compiler;
 use ReflectionClass;
 use ReflectionIntersectionType;
 use ReflectionNamedType;
-use ReflectionObject;
 use ReflectionParameter;
 use ReflectionUnionType;
 use Throwable;
 use Waffle\Commons\Console\Exception\CompilerException;
+use Waffle\Commons\Contracts\Container\CompilableContainerInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 
 /**
  * Ahead-of-Time service-container compiler (AOT-01).
  *
- * Given a fully-booted, locked runtime container, the compiler reads its service
- * `definitions` map and emits PHP source for a generated class implementing
+ * Given a fully-booted, locked runtime container, the compiler reads its class
+ * definitions through `CompilableContainerInterface` (D-077) and emits PHP source for a generated class implementing
  * `Waffle\Commons\Contracts\Container\CompiledContainerInterface`.
  *
  * ## Design
@@ -90,7 +90,7 @@ final class ContainerCompiler
      * @param string             $runtimeContainer FQCN of the concrete container the generated
      *                                            class composes (and delegates passthroughs to).
      * @return string The generated PHP source (including the opening `<?php` tag).
-     * @throws CompilerException When the container exposes no inspectable definition map, or when
+     * @throws CompilerException When the container does not implement CompilableContainerInterface, or when
      *                           a definition is inlinable and the runtime container class has no
      *                           `memoise()` method or cannot be loaded.
      */
@@ -127,42 +127,24 @@ final class ContainerCompiler
     }
 
     /**
-     * Reads the private `definitions` map from any container instance via
-     * reflection — keeping this component dependent only on the container
-     * **contract**, never the concrete `Waffle\Commons\Container` package.
-     *
-     * Only the definitions whose concrete is a class name are kept: closures and
-     * pre-built objects are passthroughs, never inlined.
+     * Reads the class definitions through the build-time seam (D-077), keeping this component dependent only on
+     * the container **contract**, never the concrete `Waffle\Commons\Container` package. Closures and pre-built
+     * objects are passthroughs, never inlined: the container leaves them out.
      *
      * @return array<string, string> id => concrete class name
-     * @throws CompilerException
+     * @throws CompilerException When the container does not implement CompilableContainerInterface.
      */
     private function readDefinitions(ContainerInterface $container): array
     {
-        $reflection = new ReflectionObject($container);
-        if (!$reflection->hasProperty('definitions')) {
+        if (!$container instanceof CompilableContainerInterface) {
             throw new CompilerException(sprintf(
-                'Cannot compile container "%s": it does not expose an inspectable "definitions" map.',
-                $reflection->getName(),
+                'Cannot compile container "%s": it does not implement %s, so its class definitions cannot be read.',
+                $container::class,
+                CompilableContainerInterface::class,
             ));
         }
 
-        // The property is read untyped: it is kept in a one-element list and
-        // narrowed in place, never bound on its own.
-        $value = [$reflection->getProperty('definitions')->getValue($container)];
-        if (!is_array($value[0])) {
-            throw new CompilerException('Container "definitions" property is not an array.');
-        }
-
-        $definitions = [];
-        foreach (array_keys($value[0]) as $id) {
-            $concrete = [$value[0][$id] ?? null];
-            if (is_string($id) && is_string($concrete[0])) {
-                $definitions[$id] = $concrete[0];
-            }
-        }
-
-        return $definitions;
+        return $container->classDefinitions();
     }
 
     /**
@@ -262,7 +244,7 @@ final class ContainerCompiler
         );
         $lines[] = '{';
         if ($inlinable !== []) {
-            $lines[] = '    /** @var array<string, mixed> Fast path over the runtime container for the INLINED';
+            $lines[] = '    /** @var array<string, object> Fast path over the runtime container for the INLINED';
             $lines[] = '     * singletons ONLY: get() memoises them there through memoise(), so the runtime holds';
             $lines[] = '     * the same instances and its reset() covers them; passthroughs are never stored here.';
             $lines[] = '     * Identity persists across requests: nothing ever evicts this memo (SEC-04). */';
@@ -270,10 +252,12 @@ final class ContainerCompiler
             $lines[] = '';
         }
         $lines[] = '    public function __construct(';
-        $lines[] = sprintf('        private readonly \\%s $runtime,', $runtimeContainer);
+        // Typed on the contract: the kernel hands the artefact the container it boots, which may be a
+        // decorator (the SecureContainer) over the concrete runtime rather than the runtime itself.
+        $lines[] = '        private readonly \\Waffle\\Commons\\Contracts\\Container\\ContainerInterface $runtime,';
         $lines[] = '    ) {}';
         $lines[] = '';
-        $lines = [...$lines, ...$this->emitGet($inlinable)];
+        $lines = [...$lines, ...$this->emitGet($inlinable, $runtimeContainer)];
         $lines[] = '';
         $lines = [...$lines, ...$this->emitHas()];
         $lines[] = '';
@@ -296,17 +280,21 @@ final class ContainerCompiler
      * request (previously it was memoised on BOTH sides and reset twice). Inlined
      * ids are built through the runtime container's `memoise()`, so its memo holds
      * them too and every path shares one instance (CARRY-06). With zero inlinable
-     * definitions the whole body degenerates to the delegation.
+     * definitions the whole body degenerates to the delegation. A runtime other than
+     * `$runtimeContainer` (a decorator such as the kernel's SecureContainer) is handed
+     * every id: the inlined arms need that container's memoise(), and the decorator's
+     * own checks must run.
      *
-     * @param array<string, class-string> $inlinable id => concrete class
+     * @param array<string, class-string> $inlinable        id => concrete class
+     * @param string                      $runtimeContainer FQCN of the memoising runtime container
      * @return list<string>
      */
-    private function emitGet(array $inlinable): array
+    private function emitGet(array $inlinable, string $runtimeContainer): array
     {
         if ($inlinable === []) {
             return [
                 '    #[\\Override]',
-                '    public function get(string $id): mixed',
+                '    public function get(string $id): object',
                 '    {',
                 '        // No definition was inlinable: every id (closures, pre-registered',
                 '        // objects, autowire-by-class) delegates to the composed runtime',
@@ -325,12 +313,18 @@ final class ContainerCompiler
         $lines[] = '    ];';
         $lines[] = '';
         $lines[] = '    #[\\Override]';
-        $lines[] = '    public function get(string $id): mixed';
+        $lines[] = '    public function get(string $id): object';
         $lines[] = '    {';
         $lines[] = '        // Non-inlinable definitions (closures, pre-registered objects) and';
         $lines[] = '        // autowire-by-class delegate to the composed runtime container WITHOUT';
         $lines[] = '        // being memoised here — the runtime memo stays their single owner, so';
         $lines[] = '        // a resettable passthrough resets exactly once per request.';
+        $lines[] = '        // A runtime that is not the memoising container it was compiled against (the kernel\'s';
+        $lines[] = '        // SecureContainer decorator) resolves every id itself, its access checks included.';
+        $lines[] = sprintf('        if (!$this->runtime instanceof \\%s) {', $runtimeContainer);
+        $lines[] = '            return $this->runtime->get($id);';
+        $lines[] = '        }';
+        $lines[] = '';
         $lines[] = '        if (!isset(self::INLINED[$id])) {';
         $lines[] = '            return $this->runtime->get($id);';
         $lines[] = '        }';
@@ -454,7 +448,7 @@ final class ContainerCompiler
         // nullable union — so the compiled wiring must not short-circuit to null
         // here (that would diverge from the runtime graph).
         if ($parameter->isDefaultValueAvailable()) {
-            $fallback = $this->exportValue($parameter->getDefaultValue());
+            $fallback = $this->exportDefault($parameter);
         } else {
             $fallback = $candidates === [] ? 'null' : sprintf('$this->get(%s)', $this->quote($candidates[0]));
         }
@@ -479,7 +473,7 @@ final class ContainerCompiler
     private function emitDefault(ReflectionParameter $parameter): string
     {
         if ($parameter->isDefaultValueAvailable()) {
-            return $this->exportValue($parameter->getDefaultValue());
+            return $this->exportDefault($parameter);
         }
 
         if ($parameter->allowsNull()) {
@@ -511,7 +505,7 @@ final class ContainerCompiler
     {
         return [
             '    #[\\Override]',
-            '    public function set(string $id, object|callable|string $concrete): void',
+            '    public function set(string $id, object|string $concrete): void',
             '    {',
             '        $this->runtime->set($id, $concrete);',
             '    }',
@@ -548,25 +542,15 @@ final class ContainerCompiler
     }
 
     /**
-     * Exports a scalar/array default value to a PHP literal. Restricted to the
-     * value kinds a constructor default can hold; objects are never defaults.
+     * Exports a parameter's default value to a PHP literal: every kind a constructor default can hold (null,
+     * bool, int, float, string, array, enum case) round-trips through `var_export()`, which escapes a string's
+     * quotes and backslashes; `null` is spelled in lower case. The caller has checked
+     * `isDefaultValueAvailable()`.
      */
-    private function exportValue(mixed $value): string
+    private function exportDefault(ReflectionParameter $parameter): string
     {
-        if ($value === null) {
-            return 'null';
-        }
-        if (is_bool($value)) {
-            return $value ? 'true' : 'false';
-        }
-        if (is_int($value) || is_float($value)) {
-            return var_export($value, true);
-        }
-        if (is_string($value)) {
-            return $this->quote($value);
-        }
+        $literal = var_export($parameter->getDefaultValue(), true);
 
-        // Arrays and enum/const defaults: var_export round-trips scalars/arrays.
-        return var_export($value, true);
+        return $literal === 'NULL' ? 'null' : $literal;
     }
 }

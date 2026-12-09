@@ -13,6 +13,7 @@ use Waffle\Commons\Contracts\Queue\QueueDispatcherInterface;
 use function filter_var;
 use function is_int;
 use function min;
+use function preg_match;
 use function sprintf;
 
 /**
@@ -27,6 +28,12 @@ final class WorkerOptions
     public const int DEFAULT_MAX_MESSAGES = 1000;
     public const int DEFAULT_MEMORY_LIMIT_MB = 128;
     public const int DEFAULT_MAX_ATTEMPTS = 3;
+
+    /**
+     * The most deliveries a message may be given: the queue codec reads more attempts than this as a forged
+     * entry (the Redis Streams driver's EnvelopeCodec::MAX_ATTEMPTS), so a higher limit could never be reached.
+     */
+    public const int MAX_ATTEMPTS = 1_000_000;
     public const int DEFAULT_BACKOFF_SECONDS = 5;
     public const int DEFAULT_WAIT_MS = 1000;
 
@@ -57,6 +64,15 @@ final class WorkerOptions
                     throw new InvalidArgumentException('--queue must name a queue.', 'queue');
                 }
 
+                // Refused here, as a usage error, rather than by the driver on the first read: a supervisor
+                // would restart a worker that failed, again and again.
+                if (preg_match(QueueDispatcherInterface::QUEUE_NAME_PATTERN, $value) !== 1) {
+                    throw new InvalidArgumentException(
+                        '--queue must keep to letters, digits, ".", "_" and "-" (at most 200).',
+                        'queue',
+                    );
+                }
+
                 $this->queue = $value;
             }
         },
@@ -72,7 +88,7 @@ final class WorkerOptions
         },
         public private(set) int $maxAttempts = self::DEFAULT_MAX_ATTEMPTS {
             set(int $value) {
-                $this->maxAttempts = self::within($value, 1, null, 'max-attempts');
+                $this->maxAttempts = self::within($value, 1, self::MAX_ATTEMPTS, 'max-attempts');
             }
         },
         public private(set) int $backoffSeconds = self::DEFAULT_BACKOFF_SECONDS {
@@ -111,6 +127,15 @@ final class WorkerOptions
     public function memoryLimitBytes(): int
     {
         return $this->memoryLimitMb * self::BYTES_PER_MB;
+    }
+
+    /**
+     * Whether `$envelope` comes back with all its allowed deliveries already spent: the last one was never
+     * settled (a worker stopped while holding it, or held it longer than the claim idle time).
+     */
+    public function spent(Envelope $envelope): bool
+    {
+        return $envelope->attempts >= $this->maxAttempts;
     }
 
     /**

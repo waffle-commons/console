@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\Generator\PropertyHookGenerator;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
@@ -45,7 +46,7 @@ final readonly class MakeEntityCommand extends AbstractMakerCommand
         $className = array_shift($positionals);
 
         if ($className === null || mb_trim($className) === '') {
-            throw new \InvalidArgumentException('[ERROR] Entity name is required (e.g. User).');
+            throw new InvalidArgumentException('[ERROR] Entity name is required (e.g. User).');
         }
         $this->assertValidIdentifier($className);
 

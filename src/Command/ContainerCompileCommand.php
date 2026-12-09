@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Command;
 
-use Throwable;
+use RuntimeException;
 use Waffle\Commons\Console\Compiler\ContainerCompiler;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\Exception\ContainerExceptionInterface;
+use Waffle\Commons\Utils\File\AtomicFile;
 
 /**
  * `waffle container:compile` — emits the AOT-01 compiled-container artifact.
@@ -65,6 +67,10 @@ final readonly class ContainerCompileCommand extends AbstractCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
+        // A command line holds its arguments by position: name the first one, on a bound copy (D-061). An
+        // input that already carries its arguments by name keeps them.
+        $input = $input->withArgumentNames(['artifact-path']);
+
         $artifactPath = $input->getArgument('artifact-path') ?? self::DEFAULT_ARTIFACT;
 
         $output->write(sprintf('Compiling container to "%s"… ', $artifactPath), Verbosity::NORMAL);
@@ -83,11 +89,12 @@ final readonly class ContainerCompileCommand extends AbstractCommand
                 return ExitCode::CONFIG->value;
             }
 
-            if (file_put_contents($artifactPath, $source) === false) {
+            // Whole or not at all: a worker booting during the write keeps reading the previous artefact.
+            if (!AtomicFile::write($artifactPath, $source)) {
                 $output->writeError(sprintf('Failed to write the container artifact to "%s".', $artifactPath));
                 return ExitCode::CONFIG->value;
             }
-        } catch (Throwable $e) {
+        } catch (ContainerExceptionInterface|RuntimeException $e) {
             $output->writeError(sprintf('Container compilation failed: %s', $e->getMessage()));
             return ExitCode::FAILURE->value;
         }

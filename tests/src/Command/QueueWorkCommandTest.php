@@ -15,6 +15,7 @@ use Waffle\Commons\Console\Command\AbstractCommand;
 use Waffle\Commons\Console\Command\QueueWorkCommand;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Output\NullOutput;
+use Waffle\Commons\Console\Queue\MessageSettler;
 use Waffle\Commons\Console\Queue\WorkerOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
@@ -48,6 +49,7 @@ use function sprintf;
 #[CoversClass(QueueWorkCommand::class)]
 #[CoversClass(AbstractCommand::class)]
 #[CoversClass(WorkerOptions::class)]
+#[CoversClass(MessageSettler::class)]
 final class QueueWorkCommandTest extends AbstractTestCase
 {
     use PHPMock;
@@ -188,6 +190,39 @@ final class QueueWorkCommandTest extends AbstractTestCase
         static::assertStringContainsString(
             'failed   poison ' . Ping::class . ' after 3 attempt(s): RuntimeException: The invoice does not exist.',
             $this->lines(),
+        );
+    }
+
+    /**
+     * A delivery whose attempts are already spent comes back only because each of its deliveries stopped a
+     * worker (a crash, a kill, memory exhaustion): it is dead-lettered without being handled again, or it
+     * would stop every worker in turn, for ever.
+     */
+    public function testADeliveryWhoseAttemptsWereSpentByCrashesIsDeadLetteredUnhandled(): void
+    {
+        $envelope = $this->envelope('killer', attempts: 3);
+        $consumer = new ScriptedConsumer([$envelope->withReceipt('1-0')]);
+        $handled = 0;
+        $handler = new CallbackHandler(Ping::class, static function () use (&$handled): void {
+            ++$handled;
+        });
+        $logger = new RecordingLogger();
+
+        $exit = $this->work($this->command($consumer, [$handler], $logger), '--max-messages=1', '--max-attempts=3');
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertSame(0, $handled, 'It is not handled again.');
+        static::assertCount(1, $this->failed->stored);
+        $kept = $this->failed->stored[0] ?? static::fail('Nothing was dead-lettered.');
+        static::assertSame(3, $kept[0]->attempts);
+        static::assertStringStartsWith('Its 3 allowed deliveries are spent and the last was never settled', $kept[1]);
+        static::assertSame(
+            ['1-0'],
+            array_map(static fn(Envelope $acknowledged): ?string => $acknowledged->receipt, $consumer->acknowledged),
+        );
+        static::assertContains(
+            ['error', 'queue:work gave up on a message: it is in the dead-letter store.'],
+            $logger->records,
         );
     }
 
@@ -403,7 +438,15 @@ final class QueueWorkCommandTest extends AbstractTestCase
         ];
         yield 'an option without its value' => [['--queue'], '--queue needs a value: --queue=<value>.'];
         yield 'an empty queue name' => [['--queue='], '--queue must name a queue.'];
+        yield 'a queue name no driver accepts' => [
+            ['--queue=mail:high'],
+            '--queue must keep to letters, digits, ".", "_" and "-" (at most 200).',
+        ];
         yield 'a back-off over an hour' => [['--backoff=3601'], '--backoff must be between 0 and 3600, 3601 given.'];
+        yield 'more attempts than a queue keeps' => [
+            ['--max-attempts=1000001'],
+            '--max-attempts must be between 1 and 1000000, 1000001 given.',
+        ];
     }
 
     /**

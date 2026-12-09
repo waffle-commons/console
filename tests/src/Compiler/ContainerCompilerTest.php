@@ -15,14 +15,13 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
 use WaffleTests\Commons\Console\AbstractTestCase;
 use WaffleTests\Commons\Console\Compiler\Fixture\AbstractServiceBase;
 use WaffleTests\Commons\Console\Compiler\Fixture\BuiltinUnionDefaultService;
+use WaffleTests\Commons\Console\Compiler\Fixture\DecoratingContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\FakeRuntimeContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\Greeter;
 use WaffleTests\Commons\Console\Compiler\Fixture\GreeterInterface;
 use WaffleTests\Commons\Console\Compiler\Fixture\IntersectionDependentService;
-use WaffleTests\Commons\Console\Compiler\Fixture\IntKeyedDefinitionsContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\LeafService;
 use WaffleTests\Commons\Console\Compiler\Fixture\MidService;
-use WaffleTests\Commons\Console\Compiler\Fixture\NonArrayDefinitionsContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\NullableUnionDependentService;
 use WaffleTests\Commons\Console\Compiler\Fixture\OptionalDependentService;
 use WaffleTests\Commons\Console\Compiler\Fixture\ResetCountingConsumer;
@@ -212,6 +211,34 @@ final class ContainerCompilerTest extends AbstractTestCase
             $compiledService->value,
             'compiled container must fall back to the union default like Autowire',
         );
+    }
+
+    public function testTheCompiledContainerAcceptsTheKernelsDecoratedContainer(): void
+    {
+        // The kernel hands the artefact its SecureContainer, not the concrete runtime the compiler composes: the
+        // compiled class must construct over it, and leave every resolution (its access checks included) to it.
+        $input = new FakeRuntimeContainer();
+        $this->seed($input);
+        $source = new ContainerCompiler()->compile(
+            $input,
+            'WaffleTests\\Commons\\Console\\Compiler\\Generated',
+            'CompiledContainerDecorated',
+            FakeRuntimeContainer::class,
+        );
+        $file = sys_get_temp_dir() . '/CompiledContainerDecorated_' . uniqid() . '.php';
+        file_put_contents($file, $source);
+        $this->artifacts[] = $file;
+        require $file;
+
+        $decorated = new DecoratingContainer($input);
+        $compiled = new ReflectionClass(
+            'WaffleTests\\Commons\\Console\\Compiler\\Generated\\CompiledContainerDecorated',
+        )->newInstance($decorated);
+
+        static::assertInstanceOf(CompiledContainerInterface::class, $compiled);
+        $service = self::serviceOf($compiled, RootService::class, RootService::class);
+        static::assertSame(self::serviceOf($input, RootService::class, RootService::class), $service);
+        static::assertSame([RootService::class], $decorated->resolved);
     }
 
     public function testCompiledContainerReturnsSingletons(): void
@@ -471,7 +498,7 @@ final class ContainerCompilerTest extends AbstractTestCase
             $input,
             'WaffleTests\\Commons\\Console\\Compiler\\Generated',
             'CompiledWithoutMemoise',
-            NonArrayDefinitionsContainer::class,
+            DecoratingContainer::class,
         );
     }
 
@@ -484,19 +511,19 @@ final class ContainerCompilerTest extends AbstractTestCase
             $input,
             'WaffleTests\\Commons\\Console\\Compiler\\Generated',
             'CompiledDelegateOnly',
-            NonArrayDefinitionsContainer::class,
+            DecoratingContainer::class,
         );
 
         static::assertStringNotContainsString('->memoise(', $source);
     }
 
-    public function testCompilingAContainerWithoutDefinitionsMapThrows(): void
+    public function testCompilingAContainerThatIsNotCompilableThrows(): void
     {
         $opaque = new class implements ContainerInterface {
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
-                return null;
+                return new \stdClass();
             }
 
             #[\Override]
@@ -506,13 +533,14 @@ final class ContainerCompilerTest extends AbstractTestCase
             }
 
             #[\Override]
-            public function set(string $id, object|callable|string $concrete): void {}
+            public function set(string $id, object|string $concrete): void {}
 
             #[\Override]
             public function reset(): void {}
         };
 
         $this->expectException(CompilerException::class);
+        $this->expectExceptionMessage('CompilableContainerInterface');
         new ContainerCompiler()->compile($opaque);
     }
 
@@ -699,34 +727,6 @@ final class ContainerCompilerTest extends AbstractTestCase
         static::assertSame(['a' => 1, 'b' => 2], $service->options, 'array default must round-trip');
     }
 
-    public function testSkipsNonStringDefinitionIds(): void
-    {
-        // A definitions map mixing an int key with a string key: the compiler skips
-        // the non-string id and still inlines the string-keyed concrete.
-        $source = new ContainerCompiler()->compile(
-            new IntKeyedDefinitionsContainer(),
-            'WaffleTests\\Commons\\Console\\Compiler\\Generated',
-            'CompiledIntKeyed',
-            FakeRuntimeContainer::class,
-        );
-
-        static::assertStringContainsString(
-            sprintf("'%s' => new \\%s()", $this->sourceQuotedKey(LeafService::class), LeafService::class),
-            $source,
-            'the string-keyed concrete must still be inlined',
-        );
-        // The numeric id is never emitted as a quoted match key.
-        static::assertStringNotContainsString('            0 => ', $source);
-    }
-
-    public function testThrowsWhenDefinitionsPropertyIsNotAnArray(): void
-    {
-        $this->expectException(CompilerException::class);
-        $this->expectExceptionMessage('not an array');
-
-        new ContainerCompiler()->compile(new NonArrayDefinitionsContainer());
-    }
-
     /**
      * Mirrors `ContainerCompiler::quote()`'s backslash doubling so a match-arm key
      * can be matched verbatim in the generated source.
@@ -908,5 +908,17 @@ final class ContainerCompilerTest extends AbstractTestCase
         static::assertIsObject($service[0]);
 
         return $service[0];
+    }
+
+    public function testNoMethodTakesOrReturnsMixed(): void
+    {
+        // M-console-ops-06: the compiler exports a default straight from its ReflectionParameter, so no method
+        // of it is typed `mixed`.
+        foreach (new \ReflectionClass(ContainerCompiler::class)->getMethods() as $method) {
+            static::assertNotSame('mixed', (string) $method->getReturnType(), $method->getName());
+            foreach ($method->getParameters() as $parameter) {
+                static::assertNotSame('mixed', (string) $parameter->getType(), $method->getName());
+            }
+        }
     }
 }

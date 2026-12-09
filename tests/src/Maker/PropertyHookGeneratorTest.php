@@ -20,7 +20,7 @@ final class PropertyHookGeneratorTest extends TestCase
             'active:bool',
             'name:string',
             ':string',
-            'title:mixed',
+            'title',
         ]);
 
         static::assertStringContainsString('public string $email {', $generated['properties']);
@@ -34,10 +34,12 @@ final class PropertyHookGeneratorTest extends TestCase
         static::assertStringContainsString('if (mb_trim($value) === \'\')', $generated['properties']);
 
         static::assertStringContainsString('public bool $active;', $generated['properties']);
-        static::assertStringContainsString('public mixed $title;', $generated['properties']);
+        // M-console-ops-06: a field without a type is a string, never the forbidden `mixed`.
+        static::assertStringContainsString('public string $title {', $generated['properties']);
+        static::assertStringNotContainsString('mixed', $generated['properties']);
 
         static::assertSame(
-            'string $email, int $age, bool $active, string $name, mixed $title',
+            'string $email, int $age, bool $active, string $name, string $title',
             $generated['constructorParams'],
         );
 
@@ -59,6 +61,9 @@ final class PropertyHookGeneratorTest extends TestCase
             'quote breakout in name' => ['na"me:string'],
             'space in type' => ['name:int extends Evil'],
             'parens in type' => ['name:string()'],
+            'the forbidden mixed' => ['title:mixed'],
+            'mixed in a union, any case' => ['title:int|MIXED'],
+            'nullable mixed' => ['title:?mixed'],
         ];
     }
 
