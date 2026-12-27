@@ -69,7 +69,7 @@ final class SensitiveComparisonAuditCommandTest extends AbstractTestCase
 
         $exit = new SensitiveComparisonAuditCommand()->execute(new ArgvInput([$this->dir]), $output);
 
-        self::assertSame(ExitCode::USAGE->value, $exit);
+        self::assertSame(ExitCode::FAILURE->value, $exit);
         self::assertNotEmpty($output->errors());
         $rendered = implode("\n", $output->errors());
         self::assertStringContainsString('Bad.php', $rendered);

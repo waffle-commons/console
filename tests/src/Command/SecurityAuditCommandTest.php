@@ -116,7 +116,7 @@ final class SecurityAuditCommandTest extends AbstractTestCase
         $output = new NullOutput();
         $exit = new SecurityAuditCommand($router)->execute(new ArgvInput([]), $output);
 
-        static::assertSame(ExitCode::USAGE->value, $exit);
+        static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
         static::assertStringContainsString('UNGUARDED', $output->errors()[0] ?? '');
     }
@@ -141,7 +141,7 @@ final class SecurityAuditCommandTest extends AbstractTestCase
         $exit = new SecurityAuditCommand($router)->execute(new ArgvInput([]), $output);
 
         // Non-existent class → no voters collected → route is flagged as unguarded.
-        static::assertSame(ExitCode::USAGE->value, $exit);
+        static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
     }
 
@@ -163,7 +163,7 @@ final class SecurityAuditCommandTest extends AbstractTestCase
         $output = new NullOutput();
         $exit = new SecurityAuditCommand($router)->execute(new ArgvInput([]), $output);
 
-        static::assertSame(ExitCode::USAGE->value, $exit);
+        static::assertSame(ExitCode::FAILURE->value, $exit);
     }
 
     public function testCsrfRequirementIsSurfaced(): void

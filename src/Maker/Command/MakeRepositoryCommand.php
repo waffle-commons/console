@@ -85,6 +85,7 @@ final readonly class MakeRepositoryCommand extends AbstractMakerCommand
 
         $this->writeFile($resolution['filepath'], $repository, $force, $output);
         $this->writeFile($targetDir . '/' . $mapperName . '.php', $mapper, $force, $output);
+        $output->writeLine("Set DIALECT in {$repositoryName} to the SQL dialect of your database (now MySQL).");
 
         return ExitCode::SUCCESS->value;
     }

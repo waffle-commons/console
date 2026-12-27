@@ -21,7 +21,7 @@ use Waffle\Commons\Contracts\Console\OutputInterface;
  * plus the in-component {@see SensitiveComparisonScanner}. Distinct from
  * {@see SecurityAuditCommand} (route ABAC/CSRF) and {@see MemoryAuditCommand} (Igor).
  *
- * Exit codes: SUCCESS (0) clean, USAGE (64) at least one finding (CI-failing),
+ * Exit codes: SUCCESS (0) clean, FAILURE (1) at least one finding (CI-failing),
  * NO_INPUT (66) the target path does not exist.
  */
 final readonly class SensitiveComparisonAuditCommand extends AbstractCommand
@@ -86,7 +86,7 @@ final readonly class SensitiveComparisonAuditCommand extends AbstractCommand
 
         $output->writeError(sprintf('%d timing-unsafe comparison(s) found.', count($findings)));
 
-        return ExitCode::USAGE->value;
+        return ExitCode::FAILURE->value;
     }
 
     /**

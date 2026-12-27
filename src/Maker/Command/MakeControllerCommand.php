@@ -55,11 +55,20 @@ final readonly class MakeControllerCommand extends AbstractMakerCommand
             'NAMESPACE' => $resolution['namespace'],
             'CLASS_NAME' => $className,
             'ROUTE' => $route,
+            'ROUTE_NAME' => self::routeName($className),
             'PRIORITY' => $priority,
         ]);
 
         $this->writeFile($resolution['filepath'], $compiled, $force, $output);
 
         return ExitCode::SUCCESS->value;
+    }
+
+    /** `BlogPostController` gives `blog_post`: route names, and the OpenAPI operations built on them, stay distinct. */
+    private static function routeName(string $className): string
+    {
+        $base = preg_replace('/(?<=.)Controller$/', '', $className) ?? $className;
+
+        return strtolower(preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $base) ?? $base);
     }
 }

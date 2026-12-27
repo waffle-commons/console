@@ -28,7 +28,8 @@ composer require waffle-commons/console
 | `Waffle\Commons\Console\Command\AbstractCommand` | Base class — implements `CommandInterface` with shared helpers. |
 | `Waffle\Commons\Console\Command\CacheClearCommand` | `cache:clear` — flushes the configured `CacheInterface` backend. |
 | `Waffle\Commons\Console\Command\RouteListCommand` | `route:list` — renders the compiled route table. |
-| `Waffle\Commons\Console\Command\SecurityAuditCommand` | `security:audit` — audits ABAC and CSRF coverage for every registered route (`#[Voter]` / `#[RequiresCsrfToken]`). |
+| `Waffle\Commons\Console\Command\SecurityAuditCommand` | `security:audit` — audits ABAC and CSRF coverage for every registered route (`#[Voter]` / `#[RequiresCsrfToken]`). Exits 1 when a route is not covered. |
+| `Waffle\Commons\Console\Command\SensitiveComparisonAuditCommand` | `security:compare-audit` — finds comparisons of secrets that are not timing-safe. Exits 1 on findings. |
 | `Waffle\Commons\Console\Command\MigrateCommand` | `db:migrate` — applies pending SQL migrations through the contracts `MigrationRunnerInterface`, then resets the pool. |
 | `Waffle\Commons\Console\Command\MigrationStatusCommand` | `db:status` — lists every migration version (applied, pending or missing) with its application time and whether it has a down script (`[OPS-03]`). |
 | `Waffle\Commons\Console\Command\MigrationRollbackCommand` | `db:rollback [--steps=N]` — reverts the N most recent versions (1 by default) through their `.down.sql` scripts, after checking every one of them (`[OPS-03]`). |
@@ -36,7 +37,7 @@ composer require waffle-commons/console
 | `Waffle\Commons\Console\Queue\WorkerOptions` | The worker's limits, read and validated from its options. |
 | `Waffle\Commons\Console\Command\MemoryAuditCommand` | `igor:audit` — streams the monorepo-wide Igor memory-leak audit through the contracts `AuditRunnerInterface`. |
 | `Waffle\Commons\Console\Command\DataWarmupCommand` | `data:warmup` — pre-compiles SQR trees / routing tables into OPcache shared memory through the contracts `DataWarmerInterface` (Beta-3). |
-| `Waffle\Commons\Console\Maker\Command\Make*Command` | The ten Waffle Maker scaffolders (RFC-020): `make:controller`, `make:dto`, `make:entity`, `make:repository`, `make:middleware`, `make:voter`, `make:command`, `make:http-client`, `make:event-pair`, and `make:migration` (`[OPS-03]`: a dated `Version<YYYYMMDDNN>_<Name>.sql` and its `.down.sql`). |
+| `Waffle\Commons\Console\Maker\Command\Make*Command` | The ten Waffle Maker scaffolders (RFC-020): `make:controller`, `make:dto`, `make:entity`, `make:repository`, `make:middleware`, `make:voter`, `make:command`, `make:http-client`, `make:event-pair`, and `make:migration` (`[OPS-03]`: a dated `Version<YYYYMMDDNN>_<Name>.sql` and its `.down.sql`). What they write loads as it is: a routed controller, a command the console finds, no `mixed`. |
 | `Waffle\Commons\Console\Input\ArgvInput` | `InputInterface` implementation parsing `argv`. |
 | `Waffle\Commons\Console\Output\StreamOutput` | Default `OutputInterface` writing to `STDOUT` / `STDERR`. |
 | `Waffle\Commons\Console\Output\NullOutput` | Silent `OutputInterface` for tests / quiet runs. |
@@ -119,7 +120,7 @@ final class ConsoleApplication implements ConsoleApplicationInterface
 2. The built-in `list` command name reprints the same listing with `ExitCode::SUCCESS`.
 3. `-v` / `-vv` / `-vvv` / `--verbose` / `--very-verbose` / `--debug` / `--quiet` flags adjust output verbosity via `OutputInterface::setVerbosity(Verbosity)`.
 4. Dispatches to the resolved command's `execute(InputInterface, OutputInterface): int`.
-5. `ConsoleExceptionInterface` and any other `Throwable` are caught and returned as `ExitCode::FAILURE`, with the message printed to stderr.
+5. A `Throwable` a command lets out prints one line on stderr and exits `ExitCode::FAILURE` (1), or `ExitCode::USAGE` (64) when it is an `InvalidArgumentExceptionInterface`. An unknown command exits 64 too.
 
 ## 🐘 PHP 8.5 features used
 

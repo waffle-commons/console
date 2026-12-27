@@ -26,6 +26,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - Second audit, S-A05-02 (LOW, console).
 
 ### Changed
+- `security:audit` and `security:compare-audit` exit 1 when they find something, as `igor:audit` does: a CI step that runs them fails on a finding. A usage error exits 64.
 - `queue:work` and `queue:failed` print the control characters of a failure's message as C escapes (`\n`, `\r`, `\033`), so a message of several lines takes one. The dead-letter store keeps the message as given.
 - `queue:work` settles each delivery through an internal `MessageSettler` (handle, acknowledge, retry, dead-letter), and `make:repository` splits its `execute()` into helpers: both drop under Mago's size thresholds (M-console-ops-12).
 - `queue:failed` reads its options through an internal `FailedListOptions`, which brings the command under Mago's defect-score threshold; its options, messages and exit codes are unchanged (M-console-ops-12).
@@ -48,6 +49,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `queue:work` follows the result of `acknowledge()` and `release()`. A delivery another worker settled first prints `settled elsewhere` instead of `handled`, `retry` or `failed`, with a warning in the log; a dead letter stored for it is kept, never removed, and logged as a possible duplicate (D-117 to D-119).
 - The Maker's listener stub implements `EventListenerInterface`, the marker discovery registers listeners by (D-099), and its voter stub types the subject `?object` (D-152).
 ### Fixed
+- What the Maker writes now loads and works as it is: `make:controller` puts `#[Route]` on the class, without which discovery skipped it, and names the route after the controller; `make:command` writes a `readonly` class, as `AbstractCommand` requires; `make:entity` imports the `ValidationException` its hooks throw, and `make:dto` uses utils' one, not waffle's deprecated copy; `make:repository` asks for a relational pool and names the SQL dialect it compiles for in a `DIALECT` constant, to set to your database's, and says so; `make:http-client` lets the client's PSR-18 exceptions through instead of wrapping each in an anonymous class.
 - `route:compile` lets its artifact rehydrate exactly the classes the payload holds, so a format-2 trie artifact (its nodes, placeholders and patterns) reads back whole (M-http-10 follow-up).
 - `route:compile <artifact-path>` writes to the path it is given; from `bin/waffle` it ignored it and wrote `var/cache/routes.trie.php`.
 - `container:compile <artifact-path>` writes to the path it is given; from `bin/waffle` it ignored it and wrote `var/cache/CompiledContainer.php`.
