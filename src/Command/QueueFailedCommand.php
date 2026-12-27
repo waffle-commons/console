@@ -7,6 +7,7 @@ namespace Waffle\Commons\Console\Command;
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use RuntimeException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Console\Queue\FailedListOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -27,7 +28,8 @@ use function strlen;
  * It receives the dead-letter store as a contract; the application wires the concrete
  * `waffle-commons/queue` store in its `bin/waffle`. A dead letter is shown by its id, queue, message class,
  * attempts, failure time and reason, never by its payload: the message contents stay in the store. The
- * reason is the handler's exception (class and message), so it shows whatever that message says.
+ * reason is the handler's exception (class and message), so it shows whatever that message says, its control
+ * characters as C escapes.
  *
  * --purge lists, then removes those ids one by one: a message that fails again in between loses its newer
  * record too. Run it with the workers stopped when that matters.
@@ -112,7 +114,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
                 return ExitCode::SUCCESS->value;
             }
         } catch (QueueExceptionInterface|RuntimeException $failure) {
-            $output->writeError(sprintf('[queue:failed] %s', $failure->getMessage()));
+            $output->writeError(sprintf('[queue:failed] %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         }
@@ -162,7 +164,8 @@ final readonly class QueueFailedCommand extends AbstractCommand
         ));
 
         foreach ($listed as $failed) {
-            $output->writeLine(sprintf(
+            // A reason repeats an exception's message, which can repeat what the job carried.
+            $output->writeLine(Printable::text(sprintf(
                 '%s  %s  %s  %s  %s  %s',
                 str_pad($failed->envelope->id, $widths['id']),
                 str_pad($failed->envelope->queue, $widths['queue']),
@@ -170,7 +173,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
                 str_pad((string) $failed->envelope->attempts, $widths['attempts']),
                 str_pad($failed->failedAt->format(self::TIME_FORMAT), $widths['failed']),
                 $failed->reason,
-            ));
+            )));
         }
     }
 }

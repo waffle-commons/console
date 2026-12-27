@@ -72,6 +72,35 @@ final class MessageSettlerTest extends AbstractTestCase
         static::assertSame([], $failed->stored);
     }
 
+    /** A handler's message can repeat what a job carried: it is printed escaped, and stored as given. */
+    public function testATerminalSequenceInAFailureIsShownAndNeverSent(): void
+    {
+        $failed = new RecordingFailedStore();
+        $output = new NullOutput();
+        $handler = new CallbackHandler(Ping::class, static function (): void {
+            throw new RuntimeException("\e]0;x\a\r  handled  one");
+        });
+
+        foreach ([2, 1] as $maxAttempts) {
+            $this->settler(new ScriptedConsumer([]), $failed)->settle(
+                $this->envelope(),
+                [Ping::class => $handler],
+                new WorkerOptions(maxAttempts: $maxAttempts),
+                $output,
+            );
+        }
+
+        $lines = array_column($output->lines(), 0);
+        static::assertCount(2, $lines);
+        static::assertStringStartsWith('  retry    one ', $lines[0] ?? '');
+        static::assertStringStartsWith('  failed   one ', $lines[1] ?? '');
+        foreach ($lines as $line) {
+            static::assertStringEndsWith(': RuntimeException: \\033]0;x\\a\\r  handled  one', $line);
+        }
+
+        static::assertSame("RuntimeException: \e]0;x\a\r  handled  one", $failed->stored[0][1] ?? null);
+    }
+
     public function testAHandledDeliveryAnotherWorkerSettledIsReportedAsSettledElsewhere(): void
     {
         // #25: the acknowledgement changed nothing, so the message may have been handled twice.

@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\OutputInterface;
 use Waffle\Commons\Contracts\Queue\Envelope;
@@ -123,7 +124,7 @@ final readonly class MessageSettler
             }
 
             $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', $context);
-            $output->writeLine(sprintf(
+            self::line($output, sprintf(
                 '  failed   %s %s after %d attempt(s): %s',
                 $envelope->id,
                 $envelope->message::class,
@@ -153,7 +154,7 @@ final readonly class MessageSettler
                 'retry_in_s' => $delay,
             ],
         );
-        $output->writeLine(sprintf(
+        self::line($output, sprintf(
             '  retry    %s %s in %d s: %s',
             $envelope->id,
             $envelope->message::class,
@@ -188,7 +189,7 @@ final readonly class MessageSettler
         }
 
         $this->logger->error('queue:work gave up on a message: it is in the dead-letter store.', $context);
-        $output->writeLine(sprintf(
+        self::line($output, sprintf(
             '  failed   %s %s after %d attempt(s): %s',
             $envelope->id,
             $envelope->message::class,
@@ -216,7 +217,7 @@ final readonly class MessageSettler
             return;
         }
 
-        $output->writeLine(sprintf('  handled  %s %s', $envelope->id, $envelope->message::class), Verbosity::VERBOSE);
+        self::line($output, sprintf('  handled  %s %s', $envelope->id, $envelope->message::class), Verbosity::VERBOSE);
     }
 
     /**
@@ -247,6 +248,12 @@ final readonly class MessageSettler
 
     private function printSettledElsewhere(Envelope $envelope, OutputInterface $output): void
     {
-        $output->writeLine(sprintf('  settled elsewhere %s %s', $envelope->id, $envelope->message::class));
+        self::line($output, sprintf('  settled elsewhere %s %s', $envelope->id, $envelope->message::class));
+    }
+
+    /** One line about a delivery: its id and a failure's message can repeat what the job carried. */
+    private static function line(OutputInterface $output, string $text, Verbosity $threshold = Verbosity::NORMAL): void
+    {
+        $output->writeLine(Printable::text($text), $threshold);
     }
 }

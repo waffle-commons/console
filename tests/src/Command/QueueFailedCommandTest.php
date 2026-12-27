@@ -66,6 +66,32 @@ final class QueueFailedCommandTest extends AbstractTestCase
         static::assertSame([], $store->removed);
     }
 
+    /** A reason repeats a handler's exception message, which can repeat what a job carried. */
+    public function testATerminalSequenceInADeadLetterIsShownAndNeverSent(): void
+    {
+        $output = new NullOutput();
+
+        new QueueFailedCommand(self::store(self::failed("msg-1\r", "\e]0;x\a\rmsg-2  refunded\n")))->execute(
+            new ArgvInput([]),
+            $output,
+        );
+
+        $row = $output->lines()[1][0] ?? '';
+        static::assertStringStartsWith('msg-1\\r  emails  ', $row);
+        static::assertStringEndsWith('  \\033]0;x\\a\\rmsg-2  refunded\\n', $row);
+    }
+
+    public function testAStoreFailureIsPrintedWithoutItsControlCharacters(): void
+    {
+        $output = new NullOutput();
+        $store = $this->createStub(FailedMessageStoreInterface::class);
+        $store->method('list')->willThrowException(new RuntimeException("Redis is down\r\e[2K"));
+
+        new QueueFailedCommand($store)->execute(new ArgvInput([]), $output);
+
+        static::assertSame(['[queue:failed] Redis is down\\r\\033[2K'], $output->errors());
+    }
+
     public function testRemovesOneDeadLetterById(): void
     {
         $store = self::store(self::failed('msg-1', 'Timeout'));

@@ -11,6 +11,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Waffle\Commons\Console\Exception\ConsoleException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Console\Queue\MessageSettler;
 use Waffle\Commons\Console\Queue\WorkerOptions;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -180,7 +181,7 @@ final readonly class QueueWorkCommand extends AbstractCommand
             }
         } catch (QueueExceptionInterface $failure) {
             $this->logger->error('queue:work stopped: the queue failed.', ['exception' => $failure]);
-            $output->writeError(sprintf('[queue:work] The queue failed: %s', $failure->getMessage()));
+            $output->writeError(sprintf('[queue:work] The queue failed: %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         }
