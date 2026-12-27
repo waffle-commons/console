@@ -24,6 +24,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A08-03 (LOW, console).
 - S-A03-04 (LOW, console).
 - Second audit, S-A05-02 (LOW, console).
+- Second audit, S-A03-01 (MEDIUM, skeleton).
 
 ### Changed
 - `security:audit` and `security:compare-audit` exit 1 when they find something, as `igor:audit` does: a CI step that runs them fails on a finding. A usage error exits 64.
@@ -40,6 +41,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `queue:work --queue` refuses a name outside the contracts' `QUEUE_NAME_PATTERN` as a usage error (exit 64), not on the first read (exit 1), which a supervisor would restart again and again.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 - An unknown command exits with the usage code (64) at dispatch, `help <command>` included. A `CommandNotFoundExceptionInterface` thrown from a command's own `execute()` stays that command's failure (1) (D-050, D-059, D-060).
 - `route:compile`, `container:compile` and the Maker bind their arguments on a copy (`withArgumentNames()`). `AbstractMakerCommand::bindArgumentNames()` returns that copy and binds any input, not only an `ArgvInput`: a maker reads its arguments from the input it returns (D-061).
