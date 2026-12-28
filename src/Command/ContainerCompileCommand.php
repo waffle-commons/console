@@ -22,10 +22,18 @@ use Waffle\Commons\Utils\File\AtomicFile;
  * `var/cache/CompiledContainer.php`, overridable with a positional argument).
  * The application boots and locks the container, then wires it into this command;
  * the kernel later loads the artifact on the AOT fast path (`WAFFLE_AOT=1`).
+ *
+ * @deprecated since 0.1.0-beta8: the compiled container is retired (RFC-019). Behind the `SecureContainer` the kernel
+ *             boots with, it hands every service back to the runtime container; removed in 1.0.0-RC1
  */
 final readonly class ContainerCompileCommand extends AbstractCommand
 {
     private const string DEFAULT_ARTIFACT = 'var/cache/CompiledContainer.php';
+
+    private const string DEPRECATION =
+        'container:compile is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1: behind the '
+            . 'security decorator the kernel boots with, the compiled container saves nothing. Drop this step, and delete '
+            . 'the file it wrote.';
 
     public function __construct(
         private ContainerInterface $container,
@@ -44,7 +52,7 @@ final readonly class ContainerCompileCommand extends AbstractCommand
     #[\Override]
     public function getDescription(): string
     {
-        return 'Compiles the service container to a reflection-free artifact (AOT-01).';
+        return 'Deprecated: compiles the service container to a PHP class (AOT-01).';
     }
 
     #[\Override]
@@ -60,13 +68,16 @@ final readonly class ContainerCompileCommand extends AbstractCommand
             "Reads the booted, locked container's service definitions and emits a\n"
             . "generated CompiledContainer class with hardcoded constructor wiring\n"
             . "(default artifact: var/cache/CompiledContainer.php). The kernel loads\n"
-            . 'it on the AOT fast path when WAFFLE_AOT=1, falling back to reflection otherwise.'
+            . "it when WAFFLE_AOT=1, and keeps the runtime container otherwise.\n"
+            . 'Deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.'
         );
     }
 
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
+        $output->writeError(self::DEPRECATION);
+
         // A command line holds its arguments by position: name the first one, on a bound copy (D-061). An
         // input that already carries its arguments by name keeps them.
         $input = $input->withArgumentNames(['artifact-path']);

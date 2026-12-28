@@ -16,6 +16,7 @@ use WaffleTests\Commons\Console\AbstractTestCase;
 use WaffleTests\Commons\Console\Command\Fixture\PlaceholderFixture;
 use WaffleTests\Commons\Console\Command\Fixture\TrieNodeFixture;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated route:compile; removed with it in 1.0.0-RC1 */
 #[CoversClass(RouteCompileCommand::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class RouteCompileCommandTest extends AbstractTestCase
@@ -89,6 +90,13 @@ final class RouteCompileCommandTest extends AbstractTestCase
         static::assertIsArray($rehydrated);
         static::assertCount(2, $rehydrated);
         static::assertContainsOnlyInstancesOf(MatchedRoute::class, $rehydrated);
+
+        // It still works, and says it goes: a build log is where its caller reads it.
+        static::assertCount(1, $output->errors());
+        static::assertStringStartsWith('route:compile is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1:', implode(
+            "\n",
+            $output->errors(),
+        ));
     }
 
     public function testGeneratedArtifactRestrictsUnserializeToMatchedRoute(): void

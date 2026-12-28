@@ -15,6 +15,7 @@ use WaffleTests\Commons\Console\Compiler\Fixture\FakeRuntimeContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\LeafService;
 use WaffleTests\Commons\Console\Compiler\Fixture\MidService;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated container:compile; removed with it in 1.0.0-RC1 */
 #[CoversClass(ContainerCompileCommand::class)]
 final class ContainerCompileCommandTest extends AbstractTestCase
 {
@@ -72,7 +73,13 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         static::assertStringContainsString('private const array INLINED = [', $source);
         static::assertStringContainsString('if (!isset(self::INLINED[$id])) {', $source);
         static::assertStringNotContainsString('default =>', $source);
-        static::assertSame([], $output->errors());
+
+        // It still works, and says it goes: a build log is where its caller reads it.
+        static::assertCount(1, $output->errors());
+        static::assertStringStartsWith('container:compile is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1:', implode(
+            "\n",
+            $output->errors(),
+        ));
     }
 
     public function testReportsConfigErrorWhenArtifactDirectoryCannotBeCreated(): void

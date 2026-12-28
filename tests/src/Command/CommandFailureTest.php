@@ -61,6 +61,25 @@ final class CommandFailureTest extends AbstractTestCase
         }
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated compile commands; removed with them in 1.0.0-RC1 */
+    public function testAnEngineErrorReachesTheApplicationFromTheCompileCommands(): void
+    {
+        $router = $this->createStub(RouterInterface::class);
+        $router->method('getRoutes')->willThrowException(new Error('bug'));
+
+        foreach ([
+            new RouteCompileCommand($router),
+            new ContainerCompileCommand(new FailingDefinitionsContainer(new Error('bug'))),
+        ] as $command) {
+            $output = new NullOutput();
+            $app = new ConsoleApplication(output: $output, argv: ['waffle', $command->getName()]);
+            $app->add($command);
+
+            static::assertSame(ExitCode::FAILURE->value, $app->run(), $command->getName());
+            static::assertSame(['[error] bug'], array_slice($output->errors(), 1), $command->getName());
+        }
+    }
+
     public function testTheMigrationCommandsStillResetThePoolOnAnEngineError(): void
     {
         $runner = $this->createStub(MigrationRunnerInterface::class);
@@ -116,13 +135,14 @@ final class CommandFailureTest extends AbstractTestCase
         }
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated container:compile; removed with it in 1.0.0-RC1 */
     public function testAContainerFailureKeepsTheCompilersMessage(): void
     {
         $output = new NullOutput();
         $command = new ContainerCompileCommand(new FailingDefinitionsContainer(new ContractContainerFailure('locked')));
 
         static::assertSame(ExitCode::FAILURE->value, $command->execute(new ArgvInput([]), $output));
-        static::assertSame(['Container compilation failed: locked'], $output->errors());
+        static::assertSame(['Container compilation failed: locked'], array_slice($output->errors(), 1));
     }
 
     /**
@@ -141,8 +161,6 @@ final class CommandFailureTest extends AbstractTestCase
         $store->method('list')->willThrowException(new Error('bug'));
         $cache = $this->createStub(CacheInterface::class);
         $cache->method('clear')->willThrowException(new Error('bug'));
-        $router = $this->createStub(RouterInterface::class);
-        $router->method('getRoutes')->willThrowException(new Error('bug'));
 
         return [
             new MigrateCommand($runner, $pool),
@@ -151,8 +169,6 @@ final class CommandFailureTest extends AbstractTestCase
             new QueueFailedCommand($store),
             new DataWarmupCommand([$warmer]),
             new CacheClearCommand($cache),
-            new RouteCompileCommand($router),
-            new ContainerCompileCommand(new FailingDefinitionsContainer(new Error('bug'))),
         ];
     }
 }

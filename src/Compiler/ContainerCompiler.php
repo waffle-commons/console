@@ -75,6 +75,9 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
  * which would breach the console contracts-only perimeter). The reflection logic
  * mirrors `Waffle\Commons\Container\Autowire` so the compiled wiring matches what
  * the runtime container would have built.
+ *
+ * @deprecated since 0.1.0-beta8: the compiled container is retired (RFC-019), with `container:compile`; removed in
+ *             1.0.0-RC1
  */
 final class ContainerCompiler
 {

@@ -15,29 +15,33 @@ use Waffle\Commons\Contracts\Routing\RouterInterface;
 use Waffle\Commons\Utils\File\AtomicFile;
 
 /**
- * `waffle route:compile` — serialises the discovered routing table to a build-time
- * cache artifact (AOT-02).
+ * `waffle route:compile` — exports the discovered routing table to a PHP file
+ * (AOT-02).
  *
- * The command boots the router (running attribute discovery via the existing
- * `RouteDiscoverer`/`RouteParser`), takes the priority-sorted `MatchedRoute` list
- * from {@see RouterInterface::getRoutes()}, and writes a PHP file the router
- * rehydrates at boot — skipping discovery entirely on the hot path.
+ * The command takes the priority-sorted `MatchedRoute` list of a booted router
+ * from {@see RouterInterface::getRoutes()} and serialises it. No framework code
+ * reads the file: the router discovers its routes from the code at every boot.
  *
  * Perimeter note (RFC-019 / mago guard): this component depends only on the
  * routing **contracts**, never on the concrete `Waffle\Commons\Routing` package.
  * The concrete static-lookup-tree (`RouteTrie`) lives in routing, so producing
  * the trie array is delegated to an OPTIONAL build closure the application wires
  * (the app may reference `RouteTrie::build($routes)->toArray()`). When no closure
- * is injected the command falls back to serialising the route list itself — the
- * router rebuilds the trie from that list at boot, so behaviour is identical
- * either way (transparency + mandatory fallback).
+ * is injected the command serialises the route list itself.
  *
  * Default artifact path: `var/cache/routes.trie.php`. A positional argument
  * overrides it.
+ *
+ * @deprecated since 0.1.0-beta8: nothing reads the file it writes, list the routes with `route:list`; removed in
+ *             1.0.0-RC1
  */
 final readonly class RouteCompileCommand extends AbstractCommand
 {
     private const string DEFAULT_ARTIFACT = 'var/cache/routes.trie.php';
+
+    private const string DEPRECATION =
+        'route:compile is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1: the router reads '
+            . 'its routes from the code at every boot, never from this file. Drop this step, and delete the file it wrote.';
 
     /**
      * The trie as routing's `RouteTrie::toArray()` returns it (`format`, the layout version, and `root`, the
@@ -61,7 +65,7 @@ final readonly class RouteCompileCommand extends AbstractCommand
     #[\Override]
     public function getDescription(): string
     {
-        return 'Compiles the routing table to a build-time cache artifact (AOT-02).';
+        return 'Deprecated: exports the routing table to a PHP file that no code reads (AOT-02).';
     }
 
     #[\Override]
@@ -74,15 +78,18 @@ final readonly class RouteCompileCommand extends AbstractCommand
     public function getHelp(): string
     {
         return (
-            "Discovers every #[Route] via the router, then serialises the resulting\n"
-            . "static lookup tree to a PHP artifact (default: var/cache/routes.trie.php)\n"
-            . 'that the router rehydrates at boot to avoid runtime discovery.'
+            "Serialises the routes the router discovered to a PHP file (default:\n"
+            . "var/cache/routes.trie.php). The router never reads it: it discovers its\n"
+            . "routes from the code at every boot. List them with route:list.\n"
+            . 'Deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.'
         );
     }
 
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
+        $output->writeError(self::DEPRECATION);
+
         // A command line holds its arguments by position: name the first one, on a bound copy (D-061). An
         // input that already carries its arguments by name keeps them.
         $input = $input->withArgumentNames(['artifact-path']);

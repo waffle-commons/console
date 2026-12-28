@@ -13,6 +13,9 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ArgvInput::withArgumentNames()`: a copy whose positional values are bound, in order, to the names given. The input itself never changes, a new call replaces the earlier binding, and the positional values beyond the names stay unbound (`getRawArguments()` only) (D-061).
 
 ### Deprecated
+- `container:compile` (`Command\ContainerCompileCommand`), with `Compiler\ContainerCompiler` and `Exception\CompilerException`: the compiled container is retired (2026-12-28). Behind the `SecureContainer` the kernel boots with, it handed every service back to the runtime container, so it saved nothing.
+- `route:compile` (`Command\RouteCompileCommand`): the router reads its routes from the code at every boot, never from the file it writes. `route:list` lists them.
+- Both commands still work, and say so on the error output. They are removed in 1.0.0-RC1: drop them from `bin/waffle` and from the image build, and delete `var/cache/CompiledContainer.php` and `var/cache/routes.trie.php`. `serializer:compile` stays.
 - `ArgvInput::bindArgumentNames()`: it mutates the input; use `withArgumentNames()`; removed in 1.0.0-RC1 (D-061).
 
 ### Security

@@ -48,6 +48,8 @@ use WaffleTests\Commons\Console\Compiler\Fixture\VariadicService;
  * compiled `get()` delegates them to the composed runtime container verbatim —
  * guarded by the `self::INLINED` membership map and WITHOUT memoising them, so a
  * resettable passthrough resets exactly once per request (SEC-04 residual).
+ *
+ * @deprecated since 0.1.0-beta8: tests the deprecated compiler; removed with it in 1.0.0-RC1
  */
 #[CoversClass(ContainerCompiler::class)]
 final class ContainerCompilerTest extends AbstractTestCase
