@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a5ab55a149dbe6ceb2e882c3c96c2ea1",
+    "content-hash": "a90629f5f310fe3435d73edd228e2916",
     "packages": [
         {
             "name": "psr/cache",
@@ -6396,7 +6396,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.5.13"
+        "php": "^8.5.14"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

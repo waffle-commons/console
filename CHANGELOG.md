@@ -42,9 +42,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `queue:work --max-attempts` is at most 1 000 000 (`WorkerOptions::MAX_ATTEMPTS`), the most attempts the queue codec reads; a higher limit could never be reached.
 - `queue:work` dead-letters, without handling it again, a delivery whose attempts were all spent by workers that stopped while handling it (a crash, a kill, memory exhaustion): it would stop every next worker too.
 - `queue:work --queue` refuses a name outside the contracts' `QUEUE_NAME_PATTERN` as a usage error (exit 64), not on the first read (exit 1), which a supervisor would restart again and again.
+- **Breaking:** requires PHP `^8.5.14` (was `^8.5`), the security release of December 2026.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
+- `composer mago` runs `scripts/mago-pinned.sh`: Mago 1.61.0, the release pinned there, checked against its SHA-256 before it runs, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 - An unknown command exits with the usage code (64) at dispatch, `help <command>` included. A `CommandNotFoundExceptionInterface` thrown from a command's own `execute()` stays that command's failure (1) (D-050, D-059, D-060).
 - `route:compile`, `container:compile` and the Maker bind their arguments on a copy (`withArgumentNames()`). `AbstractMakerCommand::bindArgumentNames()` returns that copy and binds any input, not only an `ArgvInput`: a maker reads its arguments from the input it returns (D-061).
