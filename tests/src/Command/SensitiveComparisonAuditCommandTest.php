@@ -11,6 +11,7 @@ use Waffle\Commons\Console\Command\SensitiveComparisonAuditCommand;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Output\NullOutput;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
+use Waffle\Commons\Contracts\Console\InputInterface;
 use WaffleTests\Commons\Console\AbstractTestCase;
 
 #[CoversClass(SensitiveComparisonAuditCommand::class)]
@@ -106,6 +107,22 @@ final class SensitiveComparisonAuditCommandTest extends AbstractTestCase
 
         self::assertSame(ExitCode::NO_INPUT->value, $exit);
         self::assertNotEmpty($output->errors());
+    }
+
+    /** An input built by name holds no raw token: its path counts all the same, or the audit reads `src` and passes. */
+    public function testAPathGivenByNameIsScanned(): void
+    {
+        file_put_contents($this->dir . '/Bad.php', "<?php\n\$ok = \$expectedHmac === \$providedHmac;\n");
+        $input = static::createStub(InputInterface::class);
+        $input->method('withArgumentNames')->willReturnSelf();
+        $input->method('getArgument')->willReturn($this->dir);
+        $input->method('getRawArguments')->willReturn([]);
+        $output = new NullOutput();
+
+        $exit = new SensitiveComparisonAuditCommand()->execute($input, $output);
+
+        self::assertSame(ExitCode::FAILURE->value, $exit);
+        self::assertStringContainsString('Bad.php', implode("\n", $output->errors()));
     }
 
     public function testInjectedScannerIsUsed(): void
