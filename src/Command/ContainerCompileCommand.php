@@ -6,6 +6,7 @@ namespace Waffle\Commons\Console\Command;
 
 use RuntimeException;
 use Waffle\Commons\Console\Compiler\ContainerCompiler;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -106,7 +107,7 @@ final readonly class ContainerCompileCommand extends AbstractCommand
                 return ExitCode::CONFIG->value;
             }
         } catch (ContainerExceptionInterface|RuntimeException $e) {
-            $output->writeError(sprintf('Container compilation failed: %s', $e->getMessage()));
+            $output->writeError(sprintf('Container compilation failed: %s', Printable::text($e->getMessage())));
             return ExitCode::FAILURE->value;
         }
 

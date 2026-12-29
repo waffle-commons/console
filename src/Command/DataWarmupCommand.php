@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use RuntimeException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
@@ -91,7 +92,7 @@ final readonly class DataWarmupCommand extends AbstractCommand
 
             return ExitCode::SUCCESS->value;
         } catch (DatabaseExceptionInterface|RuntimeException $failure) {
-            $output->writeError(sprintf('[data:warmup] %s', $failure->getMessage()));
+            $output->writeError(sprintf('[data:warmup] %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         }

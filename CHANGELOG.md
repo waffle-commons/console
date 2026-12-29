@@ -32,7 +32,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ### Changed
 - `security:compare-audit` scans the path of an input built by name; it scanned `src` and could pass. The command line is unchanged.
 - `security:audit` and `security:compare-audit` exit 1 when they find something, as `igor:audit` does: a CI step that runs them fails on a finding. A usage error exits 64.
-- `queue:work` and `queue:failed` print the control characters of a failure's message as C escapes (`\n`, `\r`, `\033`), so a message of several lines takes one. The dead-letter store keeps the message as given.
+- Every command, and the application's own `[error]` line, print the control characters of a failure's message as C escapes (`\n`, `\r`, `\033`), so a message of several lines takes one. The dead-letter store keeps the message as given.
 - `queue:work` settles each delivery through an internal `MessageSettler` (handle, acknowledge, retry, dead-letter), and `make:repository` splits its `execute()` into helpers: both drop under Mago's size thresholds (M-console-ops-12).
 - `queue:failed` reads its options through an internal `FailedListOptions`, which brings the command under Mago's defect-score threshold; its options, messages and exit codes are unchanged (M-console-ops-12).
 - The SEC-03 comparison scanner tokenises with `PhpToken::tokenize()`: typed tokens instead of `token_get_all()` arrays narrowed by a docblock (M-console-ops-13).

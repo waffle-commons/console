@@ -8,6 +8,7 @@ use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use Throwable;
 use Waffle\Commons\Console\Exception\CommandNotFoundException;
 use Waffle\Commons\Console\Input\ArgvInput;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\CommandInterface;
 use Waffle\Commons\Contracts\Console\ConsoleApplicationInterface;
 use Waffle\Commons\Contracts\Console\Constant;
@@ -130,7 +131,7 @@ final class ConsoleApplication implements ConsoleApplicationInterface
         try {
             return $command->execute($input, $this->output);
         } catch (Throwable $e) {
-            $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
+            $this->output->writeError(sprintf('[error] %s', Printable::text($e->getMessage())));
 
             // A bad argument or option is a usage error (sysexits 64); anything else, a lookup the command makes
             // itself included, is that command's failure (B1).
@@ -174,7 +175,7 @@ final class ConsoleApplication implements ConsoleApplicationInterface
         try {
             return $this->find($name);
         } catch (CommandNotFoundExceptionInterface $e) {
-            $this->output->writeError(sprintf('[error] %s', $e->getMessage()));
+            $this->output->writeError(sprintf('[error] %s', Printable::text($e->getMessage())));
 
             return null;
         }

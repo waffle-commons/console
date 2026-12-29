@@ -118,11 +118,11 @@ final readonly class QueueWorkCommand extends AbstractCommand
             $options = WorkerOptions::fromInput($input);
             $handlers = $this->handlersByClass();
         } catch (InvalidArgumentException $invalid) {
-            $output->writeError(sprintf('[queue:work] %s', $invalid->getMessage()));
+            $output->writeError(sprintf('[queue:work] %s', Printable::text($invalid->getMessage())));
 
             return ExitCode::USAGE->value;
         } catch (ConsoleException $misconfigured) {
-            $output->writeError(sprintf('[queue:work] %s', $misconfigured->getMessage()));
+            $output->writeError(sprintf('[queue:work] %s', Printable::text($misconfigured->getMessage())));
 
             return ExitCode::CONFIG->value;
         }

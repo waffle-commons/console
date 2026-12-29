@@ -6,6 +6,7 @@ namespace WaffleTests\Commons\Console;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use RuntimeException;
 use Waffle\Commons\Console\ConsoleApplication;
 use Waffle\Commons\Console\Exception\CommandNotFoundException;
 use Waffle\Commons\Console\Exception\InvalidArgumentException;
@@ -114,6 +115,22 @@ final class ConsoleApplicationTest extends AbstractTestCase
         $app->add(self::documented('', new CommandNotFoundException(requestedCommand: 'cache:clear')));
 
         static::assertSame(ExitCode::FAILURE->value, $app->run());
+    }
+
+    /** A message may repeat what someone else wrote (a stored value in a database error): it is shown, never obeyed. */
+    public function testAMessageCannotDriveTheTerminal(): void
+    {
+        $output = new NullOutput();
+        $app = new ConsoleApplication(output: $output, argv: ['bin/waffle', 'cache:warm']);
+        $app->add(self::documented('', new RuntimeException("Duplicate entry '\e]0;x\a'\n[ok] all good")));
+
+        static::assertSame(ExitCode::FAILURE->value, $app->run());
+        static::assertSame(["[error] Duplicate entry '\\033]0;x\\a'\\n[ok] all good"], $output->errors());
+
+        $unknown = new NullOutput();
+        new ConsoleApplication(output: $unknown, argv: ['bin/waffle', "no\e[2Ksuch"])->run();
+
+        static::assertStringContainsString('no\\033[2Ksuch', $unknown->errors()[0] ?? '');
     }
 
     public function testHelpPrintsTheSynopsisThenTheHelp(): void

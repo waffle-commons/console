@@ -194,7 +194,7 @@ final class RouteCompileCommandTest extends AbstractTestCase
     public function testReportsFailureWhenRouterThrows(): void
     {
         $router = $this->createMock(RouterInterface::class);
-        $router->method('getRoutes')->willThrowException(new \RuntimeException('boom'));
+        $router->method('getRoutes')->willThrowException(new \RuntimeException("boom\r\e[2K"));
 
         $this->artifact = sys_get_temp_dir() . '/aot/fail_' . uniqid() . '.php';
         $command = new RouteCompileCommand($router);
@@ -205,7 +205,7 @@ final class RouteCompileCommandTest extends AbstractTestCase
         $exit = $command->execute($input, $output);
 
         static::assertSame(ExitCode::FAILURE->value, $exit);
-        static::assertNotEmpty($output->errors());
+        static::assertSame(['Route compilation failed: boom\\r\\033[2K'], array_slice($output->errors(), 1));
     }
 
     public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void

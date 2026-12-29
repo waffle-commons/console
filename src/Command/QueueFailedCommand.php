@@ -89,7 +89,7 @@ final readonly class QueueFailedCommand extends AbstractCommand
         try {
             $options = FailedListOptions::from($input);
         } catch (InvalidArgumentException $invalid) {
-            $output->writeError(sprintf('[queue:failed] %s', $invalid->getMessage()));
+            $output->writeError(sprintf('[queue:failed] %s', Printable::text($invalid->getMessage())));
 
             return ExitCode::USAGE->value;
         }

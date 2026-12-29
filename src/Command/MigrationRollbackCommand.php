@@ -6,6 +6,7 @@ namespace Waffle\Commons\Console\Command;
 
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use RuntimeException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
@@ -100,7 +101,7 @@ final readonly class MigrationRollbackCommand extends AbstractCommand
 
             return ExitCode::SUCCESS->value;
         } catch (DatabaseExceptionInterface|RuntimeException $failure) {
-            $output->writeError(sprintf('[db:rollback] %s', $failure->getMessage()));
+            $output->writeError(sprintf('[db:rollback] %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         } finally {

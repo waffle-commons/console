@@ -49,6 +49,10 @@ use WaffleTests\Commons\Console\AbstractTestCase;
 #[CoversClass(ContainerCompileCommand::class)]
 final class CommandFailureTest extends AbstractTestCase
 {
+    /** A message that repeats a stored value, which tries to rewrite the line and to add one; and what is printed. */
+    private const string HOSTILE = "log locked by '\r\e[2K'\n[ok] all good";
+    private const string SHOWN = "log locked by '\\r\\033[2K'\\n[ok] all good";
+
     public function testAnEngineErrorReachesTheApplicationFromEveryCommand(): void
     {
         foreach ($this->commandsThatHitAnError() as $command) {
@@ -108,24 +112,24 @@ final class CommandFailureTest extends AbstractTestCase
     public function testAContractFailureKeepsTheCommandsOwnMessage(): void
     {
         $runner = $this->createStub(MigrationRunnerInterface::class);
-        $runner->method('run')->willThrowException(new ContractDatabaseFailure('log locked'));
-        $runner->method('rollback')->willThrowException(new ContractDatabaseFailure('log locked'));
-        $runner->method('status')->willThrowException(new ContractDatabaseFailure('log locked'));
+        $runner->method('run')->willThrowException(new ContractDatabaseFailure(self::HOSTILE));
+        $runner->method('rollback')->willThrowException(new ContractDatabaseFailure(self::HOSTILE));
+        $runner->method('status')->willThrowException(new ContractDatabaseFailure(self::HOSTILE));
         $pool = $this->createStub(ResettableInterface::class);
         $warmer = $this->createStub(DataWarmerInterface::class);
-        $warmer->method('warmUp')->willThrowException(new ContractDatabaseFailure('log locked'));
+        $warmer->method('warmUp')->willThrowException(new ContractDatabaseFailure(self::HOSTILE));
         $store = $this->createStub(FailedMessageStoreInterface::class);
-        $store->method('list')->willThrowException(new ContractQueueFailure('log locked'));
+        $store->method('list')->willThrowException(new ContractQueueFailure(self::HOSTILE));
         $cache = $this->createStub(CacheInterface::class);
-        $cache->method('clear')->willThrowException(new ContractCacheFailure('log locked'));
+        $cache->method('clear')->willThrowException(new ContractCacheFailure(self::HOSTILE));
 
         $expected = [
-            '[db:migrate] log locked' => new MigrateCommand($runner, $pool),
-            '[db:rollback] log locked' => new MigrationRollbackCommand($runner, $pool),
-            '[db:status] log locked' => new MigrationStatusCommand($runner, $pool),
-            '[data:warmup] log locked' => new DataWarmupCommand([$warmer]),
-            '[queue:failed] log locked' => new QueueFailedCommand($store),
-            'Cache backend failed: log locked' => new CacheClearCommand($cache),
+            '[db:migrate] ' . self::SHOWN => new MigrateCommand($runner, $pool),
+            '[db:rollback] ' . self::SHOWN => new MigrationRollbackCommand($runner, $pool),
+            '[db:status] ' . self::SHOWN => new MigrationStatusCommand($runner, $pool),
+            '[data:warmup] ' . self::SHOWN => new DataWarmupCommand([$warmer]),
+            '[queue:failed] ' . self::SHOWN => new QueueFailedCommand($store),
+            'Cache backend failed: ' . self::SHOWN => new CacheClearCommand($cache),
         ];
         foreach ($expected as $message => $command) {
             $output = new NullOutput();
@@ -139,10 +143,12 @@ final class CommandFailureTest extends AbstractTestCase
     public function testAContainerFailureKeepsTheCompilersMessage(): void
     {
         $output = new NullOutput();
-        $command = new ContainerCompileCommand(new FailingDefinitionsContainer(new ContractContainerFailure('locked')));
+        $command = new ContainerCompileCommand(new FailingDefinitionsContainer(
+            new ContractContainerFailure(self::HOSTILE),
+        ));
 
         static::assertSame(ExitCode::FAILURE->value, $command->execute(new ArgvInput([]), $output));
-        static::assertSame(['Container compilation failed: locked'], array_slice($output->errors(), 1));
+        static::assertSame(['Container compilation failed: ' . self::SHOWN], array_slice($output->errors(), 1));
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Waffle\Commons\Console\Command;
 
 use Closure;
 use RuntimeException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\Enum\Verbosity;
 use Waffle\Commons\Contracts\Console\InputInterface;
@@ -107,7 +108,7 @@ final readonly class RouteCompileCommand extends AbstractCommand
                 return ExitCode::CONFIG->value;
             }
         } catch (RuntimeException $e) {
-            $output->writeError(sprintf('Route compilation failed: %s', $e->getMessage()));
+            $output->writeError(sprintf('Route compilation failed: %s', Printable::text($e->getMessage())));
             return ExitCode::FAILURE->value;
         }
 
