@@ -15,7 +15,7 @@ use Waffle\Commons\Contracts\Console\InputInterface;
  *   - `--flag`                    → option "flag" = true
  *   - `--key=value`               → option "key"  = "value"
  *   - `-v`                        → option "v"    = true (short flag)
- *   - positional values           → arguments, bound by `bindArgumentNames()`.
+ *   - positional values           → arguments, bound by `withArgumentNames()`.
  *
  * Argument-name binding is deferred so callers can construct an `ArgvInput`
  * with raw argv and then bind the command's expected argument names.
@@ -29,7 +29,7 @@ final class ArgvInput implements InputInterface
     /** @var list<string> Tokens still treated as positional (in original order). */
     private array $positionals = [];
 
-    /** @var array<string, string|bool> */
+    /** @var array<string, string|true> */
     private array $options = [];
 
     /** @var array<string, string> */
@@ -66,20 +66,51 @@ final class ArgvInput implements InputInterface
     }
 
     /**
-     * Binds positional values to the supplied argument names, in order.
+     * Returns a copy whose positional values are bound to `$names`, in order: this input never changes (D-061). A
+     * new call replaces any earlier binding, and positional values beyond `$names` stay unbound, reachable through
+     * getRawArguments() only.
+     *
+     * @param list<non-empty-string> $names The command's argument names, in positional order.
+     */
+    #[\Override]
+    public function withArgumentNames(array $names): static
+    {
+        $copy = clone $this;
+        $copy->arguments = $this->bound($names);
+
+        return $copy;
+    }
+
+    /**
+     * Binds positional values to the supplied argument names, in order, in place.
+     *
+     * @deprecated since 0.1.0-beta8: it mutates the input; use withArgumentNames(); removed in 1.0.0-RC1
      *
      * @param list<string> $names Argument names declared by the command.
      */
+    #[\Deprecated(message: 'Mutates the input; use withArgumentNames().', since: '0.1.0-beta8')]
     public function bindArgumentNames(array $names): void
     {
-        $this->arguments = [];
+        $this->arguments = $this->bound($names);
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return array<string, string>
+     */
+    private function bound(array $names): array
+    {
+        $arguments = [];
         foreach ($names as $index => $name) {
             $value = $this->positionals[$index] ?? null;
             if ($value === null) {
                 continue;
             }
-            $this->arguments[$name] = $value;
+            $arguments[$name] = $value;
         }
+
+        return $arguments;
     }
 
     #[\Override]

@@ -6,7 +6,7 @@ namespace WaffleTests\Commons\Console\Maker;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
+use Waffle\Commons\Console\Exception\ConsoleException;
 use Waffle\Commons\Console\Maker\Psr4Roots;
 
 #[CoversClass(Psr4Roots::class)]
@@ -72,7 +72,7 @@ final class Psr4RootsTest extends TestCase
 
     public function testAComposerJsonThatIsNotAnObjectIsRefused(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ConsoleException::class);
         $this->expectExceptionMessage('composer.json format is invalid.');
 
         $this->rootsOf('"a string"');

@@ -21,7 +21,7 @@ use Waffle\Commons\Contracts\Console\OutputInterface;
  * plus the in-component {@see SensitiveComparisonScanner}. Distinct from
  * {@see SecurityAuditCommand} (route ABAC/CSRF) and {@see MemoryAuditCommand} (Igor).
  *
- * Exit codes: SUCCESS (0) clean, USAGE (64) at least one finding (CI-failing),
+ * Exit codes: SUCCESS (0) clean, FAILURE (1) at least one finding (CI-failing),
  * NO_INPUT (66) the target path does not exist.
  */
 final readonly class SensitiveComparisonAuditCommand extends AbstractCommand
@@ -86,21 +86,15 @@ final readonly class SensitiveComparisonAuditCommand extends AbstractCommand
 
         $output->writeError(sprintf('%d timing-unsafe comparison(s) found.', count($findings)));
 
-        return ExitCode::USAGE->value;
+        return ExitCode::FAILURE->value;
     }
 
     /**
-     * First positional token (the scan path), or the default `src`. Read from raw
-     * argv since the application does not bind named arguments before dispatch.
+     * The path to scan, or the default `src`. A command line holds it by position: it is named on a bound copy
+     * (D-061), and an input that already carries it by name keeps it.
      */
     private function resolvePath(InputInterface $input): string
     {
-        foreach ($input->getRawArguments() as $argument) {
-            if (!str_starts_with($argument, '-')) {
-                return $argument;
-            }
-        }
-
-        return self::DEFAULT_PATH;
+        return $input->withArgumentNames(['path'])->getArgument('path') ?? self::DEFAULT_PATH;
     }
 }

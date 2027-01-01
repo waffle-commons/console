@@ -100,7 +100,11 @@ final class WorkerOptionsTest extends AbstractTestCase
             'memory-limit',
             '--memory-limit must be between 1 and 1048576, 1048577 given.',
         ];
-        yield 'no attempt' => [['maxAttempts' => 0], 'max-attempts', '--max-attempts must be at least 1, 0 given.'];
+        yield 'no attempt' => [
+            ['maxAttempts' => 0],
+            'max-attempts',
+            '--max-attempts must be between 1 and 1000000, 0 given.',
+        ];
         yield 'a negative back-off' => [
             ['backoffSeconds' => -1],
             'backoff',

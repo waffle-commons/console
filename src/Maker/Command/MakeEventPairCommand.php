@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
@@ -30,11 +31,11 @@ final readonly class MakeEventPairCommand extends AbstractMakerCommand
     #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->bindArgumentNames($input, ['name']);
+        $input = $this->bindArgumentNames($input, ['name']);
         $className = $input->getArgument('name');
 
         if ($className === null || mb_trim($className) === '') {
-            throw new \InvalidArgumentException('[ERROR] Event base name is required (e.g. UserRegistered).');
+            throw new InvalidArgumentException('[ERROR] Event base name is required (e.g. UserRegistered).');
         }
         $this->assertValidIdentifier($className);
 

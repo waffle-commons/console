@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace WaffleTests\Commons\Console\Maker;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Waffle\Commons\Console\Exception\ConsoleException;
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Input\ArgvInput;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\Command\MakeCommandCommand;
@@ -70,7 +73,46 @@ final class MakerCommandsTest extends TestCase
         $content = (string) file_get_contents($expectedFile);
         static::assertStringContainsString('namespace TestApp\Controller;', $content);
         static::assertStringContainsString('class HomeController extends BaseController', $content);
-        static::assertStringContainsString('#[Route(path: \'/home\', priority: 10)]', $content);
+        static::assertStringContainsString('#[Route(path: \'/home\', name: \'home\', priority: 10)]', $content);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function routeNames(): iterable
+    {
+        yield 'one word' => ['HomeController', 'home'];
+        yield 'two words' => ['BlogPostController', 'blog_post'];
+        yield 'without the suffix' => ['Dashboard', 'dashboard'];
+        yield 'an acronym' => ['PDFExport2Controller', 'pdfexport2'];
+        yield 'only the suffix' => ['Controller', 'controller'];
+    }
+
+    #[DataProvider('routeNames')]
+    public function testMakeControllerNamesTheRouteAfterTheClass(string $class, string $name): void
+    {
+        new MakeControllerCommand()->execute(new ArgvInput([
+            $class,
+            '--route=/x',
+            '--target=' . $this->tempDir . '/src/Controller',
+        ]), new NullOutput());
+
+        $content = (string) file_get_contents($this->tempDir . '/src/Controller/' . $class . '.php');
+        static::assertStringContainsString("#[Route(path: '/x', name: '{$name}', priority: 0)]", $content);
+    }
+
+    public function testNoTemplateWritesMixed(): void
+    {
+        $templates = glob(__DIR__ . '/../../../src/Maker/Stubs/*.stub');
+        if ($templates === false || $templates === []) {
+            static::fail('No template found.');
+        }
+
+        foreach ($templates as $template) {
+            static::assertDoesNotMatchRegularExpression(
+                '/\bmixed\b/',
+                (string) file_get_contents($template),
+                basename($template),
+            );
+        }
     }
 
     public function testMakeDtoGeneratesFileWithPropertyHooks(): void
@@ -136,6 +178,7 @@ final class MakerCommandsTest extends TestCase
         $content = (string) file_get_contents($expectedFile);
         static::assertStringContainsString('namespace TestApp\Security\Voter;', $content);
         static::assertStringContainsString('implements VoterInterface', $content);
+        static::assertStringContainsString('?object $subject = null', $content);
         static::assertStringContainsString('return false;', $content);
     }
 
@@ -208,6 +251,7 @@ final class MakerCommandsTest extends TestCase
         static::assertStringContainsString('namespace TestApp\Event\Listener;', $listenerContent);
         static::assertStringContainsString('OrderShippedListener', $listenerContent);
         static::assertStringContainsString('#[AsEventListener]', $listenerContent);
+        static::assertStringContainsString('implements EventListenerInterface', $listenerContent);
         static::assertStringContainsString('OrderShippedEvent $event', $listenerContent);
     }
 
@@ -264,6 +308,9 @@ final class MakerCommandsTest extends TestCase
         static::assertStringContainsString('target: User::class', $repositoryContent);
         static::assertStringContainsString('mapper: new UserMapper()', $repositoryContent);
         static::assertStringContainsString("->from('users')", $repositoryContent);
+        static::assertStringContainsString('__construct(RelationalConnectionPoolInterface $pool)', $repositoryContent);
+        static::assertStringContainsString('new SQLCompiler(self::DIALECT)', $repositoryContent);
+        static::assertStringContainsString('new SQLWriteCompiler(self::DIALECT)', $repositoryContent);
 
         $mapperContent = (string) file_get_contents($mapperFile);
         static::assertStringContainsString('namespace TestApp\Repository;', $mapperContent);
@@ -308,7 +355,7 @@ final class MakerCommandsTest extends TestCase
         static::assertSame(ExitCode::SUCCESS->value, $exit1);
 
         // Second write fails without force
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(ConsoleException::class);
         $this->expectExceptionMessage('already exists');
         $command->execute($input, $output);
     }
@@ -373,7 +420,7 @@ final class MakerCommandsTest extends TestCase
         $filepath = $this->tempDir . '/src/Broken.php';
         $output = new NullOutput();
 
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(ConsoleException::class);
         $this->expectExceptionMessage('syntax check');
 
         try {
@@ -395,7 +442,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid route');
 
         $command->execute($input, $output);
@@ -413,7 +460,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid priority');
 
         $command->execute($input, $output);
@@ -448,7 +495,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid command name');
 
         $command->execute($input, $output);
@@ -464,7 +511,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid base URI');
 
         $command->execute($input, $output);
@@ -483,7 +530,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid name');
 
         $command->execute($input, $output);
@@ -501,7 +548,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         $command->execute($input, $output);
     }
@@ -520,7 +567,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         $command->execute($input, $output);
     }
@@ -535,7 +582,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         $command->execute($input, $output);
     }
@@ -550,7 +597,7 @@ final class MakerCommandsTest extends TestCase
         ]);
         $output = new NullOutput();
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         $command->execute($input, $output);
     }
@@ -581,7 +628,7 @@ final class MakerCommandsTest extends TestCase
             try {
                 $cmd->execute($input, $output);
                 static::fail('Expected InvalidArgumentException for empty name on command ' . $cmd->getName());
-            } catch (\InvalidArgumentException $e) {
+            } catch (InvalidArgumentException $e) {
                 static::assertStringContainsString('[ERROR]', $e->getMessage());
             }
         }
@@ -647,7 +694,7 @@ final class MakerCommandsTest extends TestCase
         try {
             $cmd->execute($input, $output);
             static::fail('Expected RuntimeException for missing composer.json');
-        } catch (\RuntimeException $e) {
+        } catch (ConsoleException $e) {
             static::assertStringContainsString('composer.json not found', $e->getMessage());
         } finally {
             if (is_dir($noComposerDir)) {
@@ -672,7 +719,7 @@ final class MakerCommandsTest extends TestCase
         try {
             $cmd->execute($input, $output);
             static::fail('Expected RuntimeException for malformed composer.json');
-        } catch (\RuntimeException $e) {
+        } catch (ConsoleException $e) {
             static::assertStringContainsString('composer.json', $e->getMessage());
         }
     }

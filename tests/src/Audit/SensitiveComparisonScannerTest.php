@@ -177,4 +177,28 @@ final class SensitiveComparisonScannerTest extends AbstractTestCase
     {
         return $findings[0] ?? self::fail('expected at least one finding');
     }
+
+    public function testTheHelpersReadTypedPhpTokens(): void
+    {
+        // M-console-ops-13: the scanner tokenises with PhpToken, so a token is an object, never an array shape
+        // narrowed by a docblock.
+        $parameters = new \ReflectionMethod(SensitiveComparisonScanner::class, 'isLiteralToken')->getParameters();
+        static::assertCount(1, $parameters);
+        static::assertSame(\PhpToken::class, (string) ($parameters[0] ?? null)?->getType());
+
+        foreach (['meaningfulToken', 'operandIsSensitive'] as $helper) {
+            $doc = (string) new \ReflectionMethod(SensitiveComparisonScanner::class, $helper)->getDocComment();
+            static::assertStringContainsString('list<PhpToken>', $doc, $helper);
+        }
+    }
+
+    public function testATokenInsideACommentOrStringNeverTrips(): void
+    {
+        $findings = new SensitiveComparisonScanner()->scanCode(
+            "<?php\n// \$token === \$other\n\$label = '\$secret === \$x';\nif (\$a === \$b) {}\n",
+            'inline.php',
+        );
+
+        static::assertSame([], $findings);
+    }
 }

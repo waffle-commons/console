@@ -13,7 +13,7 @@ use Waffle\Commons\Contracts\Security\VoterInterface;
 final readonly class {{ CLASS_NAME }} implements VoterInterface
 {
     #[\Override]
-    public function decide(SecurityContextInterface $ctx, mixed $subject = null): bool
+    public function decide(SecurityContextInterface $ctx, ?object $subject = null): bool
     {
         // ABAC security decision logic. The authenticated identity is available
         // via $ctx->getIdentity(); $subject carries the resource under decision.

@@ -13,6 +13,9 @@ final class RecordingFailedStore implements FailedMessageStoreInterface
     /** @var list<array{Envelope, string}> */
     public private(set) array $stored = [];
 
+    /** @var list<string> */
+    public private(set) array $removed = [];
+
     public function __construct(
         private ?QueueFailure $failure = null,
     ) {}
@@ -34,5 +37,8 @@ final class RecordingFailedStore implements FailedMessageStoreInterface
     }
 
     #[\Override]
-    public function remove(string $id): void {}
+    public function remove(string $id): void
+    {
+        $this->removed[] = $id;
+    }
 }

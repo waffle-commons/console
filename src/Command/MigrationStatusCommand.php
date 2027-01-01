@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Command;
 
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
-use Throwable;
+use RuntimeException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Contracts\Data\Exception\DatabaseExceptionInterface;
 use Waffle\Commons\Contracts\Data\Migration\Enum\MigrationStatus;
 use Waffle\Commons\Contracts\Data\Migration\MigrationRunnerInterface;
 use Waffle\Commons\Contracts\Data\Migration\MigrationState;
@@ -69,8 +71,8 @@ final readonly class MigrationStatusCommand extends AbstractCommand
     {
         try {
             $states = $this->runner->status();
-        } catch (Throwable $failure) {
-            $output->writeError(sprintf('[db:status] %s', $failure->getMessage()));
+        } catch (DatabaseExceptionInterface|RuntimeException $failure) {
+            $output->writeError(sprintf('[db:status] %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         } finally {

@@ -21,7 +21,7 @@ use Waffle\Commons\Contracts\Security\Csrf\Attribute\RequiresCsrfToken;
  *
  * Exit code rule:
  *   - SUCCESS (0) when every route is guarded by AT LEAST one `#[Voter]`.
- *   - USAGE  (64) when any route is unguarded — the CLI runner can fail CI on this.
+ *   - FAILURE (1) when any route is unguarded — the CLI runner can fail CI on this.
  */
 final readonly class SecurityAuditCommand extends AbstractCommand
 {
@@ -84,7 +84,7 @@ final readonly class SecurityAuditCommand extends AbstractCommand
         $output->writeLine('');
         $output->writeLine(sprintf('%d route(s) audited, %d unguarded.', count($routes), $unguarded));
 
-        return $unguarded === 0 ? ExitCode::SUCCESS->value : ExitCode::USAGE->value;
+        return $unguarded === 0 ? ExitCode::SUCCESS->value : ExitCode::FAILURE->value;
     }
 
     /**

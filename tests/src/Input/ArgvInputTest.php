@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WaffleTests\Commons\Console\Input;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Waffle\Commons\Console\Input\ArgvInput;
 use WaffleTests\Commons\Console\AbstractTestCase;
 
@@ -34,7 +35,7 @@ final class ArgvInputTest extends AbstractTestCase
     public function testPositionalsAreBoundToNamedArguments(): void
     {
         $input = new ArgvInput(['production', 'extra']);
-        $input->bindArgumentNames(['environment', 'extra']);
+        $input = $input->withArgumentNames(['environment', 'extra']);
 
         static::assertSame('production', $input->getArgument('environment'));
         static::assertSame('extra', $input->getArgument('extra'));
@@ -43,7 +44,7 @@ final class ArgvInputTest extends AbstractTestCase
     public function testMissingArgumentReturnsDefault(): void
     {
         $input = new ArgvInput([]);
-        $input->bindArgumentNames(['environment']);
+        $input = $input->withArgumentNames(['environment']);
 
         static::assertNull($input->getArgument('environment'));
         static::assertSame('dev', $input->getArgument('environment', 'dev'));
@@ -52,7 +53,7 @@ final class ArgvInputTest extends AbstractTestCase
     public function testMixedArgumentsAndOptionsRoundTrip(): void
     {
         $input = new ArgvInput(['--env=prod', 'redis', '-v']);
-        $input->bindArgumentNames(['pool']);
+        $input = $input->withArgumentNames(['pool']);
 
         static::assertSame('prod', $input->getOption('env'));
         static::assertSame('redis', $input->getArgument('pool'));
@@ -62,9 +63,38 @@ final class ArgvInputTest extends AbstractTestCase
     public function testGetArgumentsReturnsBoundMap(): void
     {
         $input = new ArgvInput(['a', 'b']);
-        $input->bindArgumentNames(['first', 'second']);
+        $input = $input->withArgumentNames(['first', 'second']);
 
         static::assertSame(['first' => 'a', 'second' => 'b'], $input->getArguments());
+    }
+
+    public function testTheWitherBindsACopyAndLeavesTheInputAsItWas(): void
+    {
+        // D-061, B2: the wither never modifies the instance; a new call replaces the earlier binding, and the
+        // positional values beyond the names stay unbound.
+        $input = new ArgvInput(['a', 'b', 'c']);
+
+        $bound = $input->withArgumentNames(['first', 'second']);
+        $rebound = $bound->withArgumentNames(['only']);
+
+        static::assertSame([], $input->getArguments());
+        static::assertSame(['first' => 'a', 'second' => 'b'], $bound->getArguments());
+        static::assertSame(['only' => 'a'], $rebound->getArguments());
+        static::assertSame(['a', 'b', 'c'], $rebound->getRawArguments());
+    }
+
+    /**
+     * @deprecated since 0.1.0-beta8: tests the deprecated ArgvInput::bindArgumentNames() (B15); removed with it in 1.0.0-RC1
+     */
+    #[IgnoreDeprecations]
+    public function testTheDeprecatedBinderStillBindsInPlace(): void
+    {
+        $input = new ArgvInput(['production']);
+
+        $this->expectUserDeprecationMessageMatches('/bindArgumentNames\(\) is deprecated since 0\.1\.0-beta8/');
+        $input->bindArgumentNames(['environment']);
+
+        static::assertSame('production', $input->getArgument('environment'));
     }
 
     public function testGetOptionsReturnsAllSeenOptions(): void

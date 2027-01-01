@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Command;
 
-use Throwable;
+use RuntimeException;
+use Waffle\Commons\Console\Output\Printable;
 use Waffle\Commons\Contracts\Console\Enum\ExitCode;
 use Waffle\Commons\Contracts\Console\InputInterface;
 use Waffle\Commons\Contracts\Console\OutputInterface;
+use Waffle\Commons\Contracts\Data\Exception\DatabaseExceptionInterface;
 use Waffle\Commons\Contracts\Data\Warmup\DataWarmerInterface;
 
 use function count;
@@ -89,8 +91,8 @@ final readonly class DataWarmupCommand extends AbstractCommand
             $output->writeLine(sprintf('Done — %d artifact group(s) warmed.', count($artifacts)));
 
             return ExitCode::SUCCESS->value;
-        } catch (Throwable $failure) {
-            $output->writeError(sprintf('[data:warmup] %s', $failure->getMessage()));
+        } catch (DatabaseExceptionInterface|RuntimeException $failure) {
+            $output->writeError(sprintf('[data:warmup] %s', Printable::text($failure->getMessage())));
 
             return ExitCode::FAILURE->value;
         }

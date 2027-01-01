@@ -35,6 +35,7 @@ final class ScriptedConsumer implements QueueConsumerInterface
         private array $deliveries,
         private ?Closure $whenEmpty = null,
         private ?QueueFailure $acknowledgeFailure = null,
+        private bool $settledElsewhere = false,
     ) {}
 
     /** @return list<Envelope> The envelopes never delivered. */
@@ -60,18 +61,31 @@ final class ScriptedConsumer implements QueueConsumerInterface
     }
 
     #[\Override]
-    public function acknowledge(Envelope $envelope): void
+    public function acknowledge(Envelope $envelope): bool
     {
         if ($this->acknowledgeFailure !== null) {
             throw $this->acknowledgeFailure;
         }
 
+        // Another worker reclaimed the delivery and settled it: this call changes nothing.
+        if ($this->settledElsewhere) {
+            return false;
+        }
+
         $this->acknowledged[] = $envelope;
+
+        return true;
     }
 
     #[\Override]
-    public function release(Envelope $envelope, DateTimeImmutable $availableAt): void
+    public function release(Envelope $envelope, DateTimeImmutable $availableAt): bool
     {
+        if ($this->settledElsewhere) {
+            return false;
+        }
+
         $this->released[] = [$envelope, $availableAt];
+
+        return true;
     }
 }

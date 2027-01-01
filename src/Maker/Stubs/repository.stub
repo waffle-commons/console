@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace {{ NAMESPACE }};
 
 use {{ ENTITY_FQCN }};
-use Waffle\Commons\Contracts\Data\Connection\ConnectionPoolInterface;
+use Waffle\Commons\Contracts\Data\Connection\RelationalConnectionPoolInterface;
 use Waffle\Commons\Contracts\Data\Enum\Direction;
 use Waffle\Commons\Data\Compiler\SQLCompiler;
+use Waffle\Commons\Data\Compiler\SQLDialect;
 use Waffle\Commons\Data\Compiler\SQLWriteCompiler;
 use Waffle\Commons\Data\Query\Query;
 use Waffle\Commons\Data\Repository\SQLRepository;
@@ -23,17 +24,20 @@ use Waffle\Commons\Data\Repository\SQLRepository;
  */
 final readonly class {{ CLASS_NAME }}
 {
+    /** The SQL dialect of the database behind the pool: set it to yours. */
+    private const SQLDialect DIALECT = SQLDialect::MySQL;
+
     /** @var SQLRepository<{{ ENTITY_NAME }}> */
     private SQLRepository $repository;
 
-    public function __construct(ConnectionPoolInterface $pool)
+    public function __construct(RelationalConnectionPoolInterface $pool)
     {
         $this->repository = new SQLRepository(
             pool: $pool,
             target: {{ ENTITY_NAME }}::class,
-            compiler: new SQLCompiler(),
+            compiler: new SQLCompiler(self::DIALECT),
             mapper: new {{ MAPPER_NAME }}(),
-            writeCompiler: new SQLWriteCompiler(),
+            writeCompiler: new SQLWriteCompiler(self::DIALECT),
         );
     }
 

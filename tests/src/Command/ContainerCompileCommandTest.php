@@ -15,6 +15,7 @@ use WaffleTests\Commons\Console\Compiler\Fixture\FakeRuntimeContainer;
 use WaffleTests\Commons\Console\Compiler\Fixture\LeafService;
 use WaffleTests\Commons\Console\Compiler\Fixture\MidService;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated container:compile; removed with it in 1.0.0-RC1 */
 #[CoversClass(ContainerCompileCommand::class)]
 final class ContainerCompileCommandTest extends AbstractTestCase
 {
@@ -56,7 +57,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         );
 
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
@@ -73,7 +73,13 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         static::assertStringContainsString('private const array INLINED = [', $source);
         static::assertStringContainsString('if (!isset(self::INLINED[$id])) {', $source);
         static::assertStringNotContainsString('default =>', $source);
-        static::assertSame([], $output->errors());
+
+        // It still works, and says it goes: a build log is where its caller reads it.
+        static::assertCount(1, $output->errors());
+        static::assertStringStartsWith('container:compile is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1:', implode(
+            "\n",
+            $output->errors(),
+        ));
     }
 
     public function testReportsConfigErrorWhenArtifactDirectoryCannotBeCreated(): void
@@ -97,7 +103,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             );
 
             $input = new ArgvInput([$this->artifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             // mkdir() emits a warning when its parent path is a file; the command's
@@ -133,7 +138,6 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             );
 
             $input = new ArgvInput([$dirAsArtifact]);
-            $input->bindArgumentNames(['artifact-path']);
             $output = new NullOutput();
 
             $exit = @$command->execute($input, $output);
@@ -146,13 +150,13 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         }
     }
 
-    public function testReportsFailureWhenContainerHasNoDefinitionsMap(): void
+    public function testReportsFailureWhenTheContainerIsNotCompilable(): void
     {
         $opaque = new class implements \Waffle\Commons\Contracts\Container\ContainerInterface {
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
-                return null;
+                return new \stdClass();
             }
 
             #[\Override]
@@ -162,7 +166,7 @@ final class ContainerCompileCommandTest extends AbstractTestCase
             }
 
             #[\Override]
-            public function set(string $id, object|callable|string $concrete): void {}
+            public function set(string $id, object|string $concrete): void {}
 
             #[\Override]
             public function reset(): void {}
@@ -171,12 +175,94 @@ final class ContainerCompileCommandTest extends AbstractTestCase
         $this->artifact = sys_get_temp_dir() . '/aot/never_' . uniqid() . '.php';
         $command = new ContainerCompileCommand($opaque);
         $input = new ArgvInput([$this->artifact]);
-        $input->bindArgumentNames(['artifact-path']);
         $output = new NullOutput();
 
         $exit = $command->execute($input, $output);
 
         static::assertSame(ExitCode::FAILURE->value, $exit);
         static::assertNotEmpty($output->errors());
+    }
+
+    public function testHonoursThePositionalPathOfACommandLine(): void
+    {
+        // As `bin/waffle container:compile <path>` passes it: raw argv, no names bound by the caller.
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $this->artifact = sys_get_temp_dir() . '/aot/positional_' . uniqid() . '.php';
+        $command = new ContainerCompileCommand(
+            $container,
+            new ContainerCompiler(),
+            'WaffleTests\\Commons\\Console\\Generated',
+            'CompiledPositional',
+            FakeRuntimeContainer::class,
+        );
+        $exit = $command->execute(new ArgvInput([$this->artifact]), new NullOutput());
+
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertFileExists($this->artifact);
+    }
+
+    public function testReplacesTheArtifactByRenameInsteadOfRewritingItInPlace(): void
+    {
+        // S-A08-03: a booting worker never reads a truncated artefact, so the old file is replaced (a new
+        // inode), not truncated and rewritten.
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $this->artifact = sys_get_temp_dir() . '/aot/atomic_' . uniqid() . '.php';
+        if (!is_dir(dirname($this->artifact))) {
+            mkdir(dirname($this->artifact), 0o775, true);
+        }
+        file_put_contents($this->artifact, '<?php // previous');
+        clearstatcache();
+        $before = fileinode($this->artifact);
+
+        $command = new ContainerCompileCommand(
+            $container,
+            new ContainerCompiler(),
+            'WaffleTests\\Commons\\Console\\Generated',
+            'CompiledAtomic',
+            FakeRuntimeContainer::class,
+        );
+        $input = new ArgvInput([$this->artifact]);
+        $exit = $command->execute($input, new NullOutput());
+
+        clearstatcache();
+        static::assertSame(ExitCode::SUCCESS->value, $exit);
+        static::assertNotSame($before, fileinode($this->artifact));
+    }
+
+    public function testAFailedWriteLeavesThePreviousArtifactIntact(): void
+    {
+        $container = new FakeRuntimeContainer();
+        $container->set(LeafService::class, LeafService::class);
+
+        $directory = sys_get_temp_dir() . '/aot_ro_' . uniqid();
+        mkdir($directory, 0o775, true);
+        $artifact = $directory . '/CompiledContainer.php';
+        file_put_contents($artifact, '<?php // previous');
+        chmod($directory, 0o555);
+
+        try {
+            $command = new ContainerCompileCommand(
+                $container,
+                new ContainerCompiler(),
+                'WaffleTests\\Commons\\Console\\Generated',
+                'CompiledReadOnly',
+                FakeRuntimeContainer::class,
+            );
+            $input = new ArgvInput([$artifact]);
+            $output = new NullOutput();
+            $exit = $command->execute($input, $output);
+
+            static::assertSame(ExitCode::CONFIG->value, $exit);
+            static::assertSame('<?php // previous', file_get_contents($artifact));
+            static::assertSame([], glob($directory . '/*.tmp'));
+        } finally {
+            chmod($directory, 0o775);
+            unlink($artifact);
+            rmdir($directory);
+        }
     }
 }

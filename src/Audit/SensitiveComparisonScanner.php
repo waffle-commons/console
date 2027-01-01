@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Waffle\Commons\Console\Audit;
 
 use FilesystemIterator;
+use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -14,7 +15,7 @@ use SplFileInfo;
  *
  * Mago has no custom-rule API and its built-in `no-insecure-comparison` rule only
  * fires on the narrow two-password shape, so this scanner closes the gap. It
- * tokenises PHP source (`token_get_all`) and flags an identity comparison only
+ * tokenises PHP source (`PhpToken::tokenize()`) and flags an identity comparison only
  * when:
  *   - NEITHER operand is an allow-listed literal (`null`, `''`, a number, a
  *     boolean) — a comparison against a constant is a value check, never a
@@ -159,32 +160,24 @@ final readonly class SensitiveComparisonScanner
      */
     public function scanCode(string $code, string $file): array
     {
-        // `token_get_all()` is natively typed as a loose array (inherent mixed,
-        // like `json_decode`): narrow the documented token shape once.
-        /** @var list<string|array{0: int, 1: string, 2: int}> $tokens */
-        $tokens = token_get_all($code);
+        $tokens = PhpToken::tokenize($code);
         $lines = explode("\n", $code);
         $findings = [];
 
         foreach ($tokens as $index => $token) {
-            if (!is_array($token)) {
-                continue;
-            }
-
-            $id = $token[0];
+            $id = $token->id;
             if ($id !== T_IS_IDENTICAL && $id !== T_IS_NOT_IDENTICAL) {
                 continue;
             }
 
-            $leftIndex = $this->meaningfulIndex($tokens, $index - 1, -1);
-            $rightIndex = $this->meaningfulIndex($tokens, $index + 1, 1);
-            if ($leftIndex === null || $rightIndex === null) {
+            $left = $this->meaningfulToken($tokens, $index - 1, -1);
+            $right = $this->meaningfulToken($tokens, $index + 1, 1);
+            if ($left === null || $right === null) {
                 continue;
             }
 
             // A literal operand makes this a value check, not a two-secret compare.
-            // Both indexes come from meaningfulIndex(), so the tokens exist: a missing one reads as no literal.
-            if ($this->isLiteralToken($tokens[$leftIndex] ?? '') || $this->isLiteralToken($tokens[$rightIndex] ?? '')) {
+            if ($this->isLiteralToken($left) || $this->isLiteralToken($right)) {
                 continue;
             }
 
@@ -195,7 +188,7 @@ final readonly class SensitiveComparisonScanner
                 continue;
             }
 
-            $line = $token[2];
+            $line = $token->line;
             $findings[] = new SensitiveComparison(
                 $file,
                 $line,
@@ -208,19 +201,18 @@ final readonly class SensitiveComparisonScanner
     }
 
     /**
-     * Index of the next meaningful token from $start moving by $step, or null.
+     * The next meaningful token from $start moving by $step, or null.
      *
-     * @param list<string|array{0: int, 1: string, 2: int}> $tokens
+     * @param list<PhpToken> $tokens
      */
-    private function meaningfulIndex(array $tokens, int $start, int $step): ?int
+    private function meaningfulToken(array $tokens, int $start, int $step): ?PhpToken
     {
         for ($i = $start; array_key_exists($i, $tokens); $i += $step) {
-            $token = $tokens[$i];
-            if (is_array($token) && in_array($token[0], self::SKIP_IDS, true)) {
+            if ($tokens[$i]->is(self::SKIP_IDS)) {
                 continue;
             }
 
-            return $i;
+            return $tokens[$i];
         }
 
         return null;
@@ -231,7 +223,7 @@ final readonly class SensitiveComparisonScanner
      * identifier, scanning outward (with paren/bracket depth tracking) until a
      * statement or expression boundary.
      *
-     * @param list<string|array{0: int, 1: string, 2: int}> $tokens
+     * @param list<PhpToken> $tokens
      */
     private function operandIsSensitive(array $tokens, int $start, int $step): bool
     {
@@ -243,13 +235,15 @@ final readonly class SensitiveComparisonScanner
         for ($i = $start; array_key_exists($i, $tokens) && $scanned < self::MAX_SCAN; $i += $step, ++$scanned) {
             $token = $tokens[$i];
 
-            if (is_string($token)) {
-                if (in_array($token, $opening, true)) {
+            // A single-character token (a bracket, a `;`) has its own character as its id.
+            if ($token->id < 256) {
+                $text = $token->text;
+                if (in_array($text, $opening, true)) {
                     ++$depth;
                     continue;
                 }
 
-                if (in_array($token, $closing, true)) {
+                if (in_array($text, $closing, true)) {
                     --$depth;
                     if ($depth < 0) {
                         break;
@@ -258,14 +252,14 @@ final readonly class SensitiveComparisonScanner
                     continue;
                 }
 
-                if ($depth <= 0 && in_array($token, [';', ',', '{', '}', '=', '.', ':', '?'], true)) {
+                if ($depth <= 0 && in_array($text, [';', ',', '{', '}', '=', '.', ':', '?'], true)) {
                     break;
                 }
 
                 continue;
             }
 
-            $id = $token[0];
+            $id = $token->id;
 
             if ($depth <= 0 && in_array($id, self::BOUNDARY_IDS, true)) {
                 break;
@@ -275,7 +269,7 @@ final readonly class SensitiveComparisonScanner
                 continue;
             }
 
-            if (($id === T_VARIABLE || $id === T_STRING) && $this->isSensitiveName($token[1])) {
+            if (($id === T_VARIABLE || $id === T_STRING) && $this->isSensitiveName($token->text)) {
                 return true;
             }
         }
@@ -285,21 +279,14 @@ final readonly class SensitiveComparisonScanner
 
     /**
      * Whether a lexer token is a literal operand (null / bool / number / string).
-     *
-     * @param string|array{0: int, 1: string, 2: int} $lexeme
      */
-    private function isLiteralToken(string|array $lexeme): bool
+    private function isLiteralToken(PhpToken $lexeme): bool
     {
-        if (is_string($lexeme)) {
-            return false;
-        }
-
-        $id = $lexeme[0];
-        if ($id === T_CONSTANT_ENCAPSED_STRING || $id === T_LNUMBER || $id === T_DNUMBER) {
+        if ($lexeme->is([T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER])) {
             return true;
         }
 
-        return $id === T_STRING && in_array(strtolower($lexeme[1]), ['null', 'true', 'false'], true);
+        return $lexeme->id === T_STRING && in_array(strtolower($lexeme->text), ['null', 'true', 'false'], true);
     }
 
     /**

@@ -11,14 +11,14 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionUnionType;
 use RuntimeException;
-use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\CompilableContainerInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
 
 /**
  * Test stand-in for `Waffle\Commons\Container\Container` — the concrete container
  * is NOT in console's vendor (contracts-only perimeter), so the snapshot test
  * wires this double instead. It mirrors the real container's surface the compiler
- * relies on: a private `definitions` map (read by reflection), reflection-based
+ * relies on: its class definitions (`classDefinitions()`, D-077), reflection-based
  * autowiring, instance memoisation, and a `reset()` cascade. The generated
  * `CompiledContainer` composes THIS class as its runtime.
  *
@@ -32,7 +32,7 @@ use Waffle\Commons\Contracts\Service\ResettableInterface;
  * double never reproduced Autowire's behaviour. Faithfully reproducing it means
  * the graph-identity assertion now genuinely fails when the compiler diverges.
  */
-final class FakeRuntimeContainer implements ContainerInterface
+final class FakeRuntimeContainer implements CompilableContainerInterface
 {
     /** @var array<string, object> */
     private array $instances = [];
@@ -44,7 +44,7 @@ final class FakeRuntimeContainer implements ContainerInterface
     private array $resolving = [];
 
     #[\Override]
-    public function get(string $id): mixed
+    public function get(string $id): object
     {
         if (array_key_exists($id, $this->instances)) {
             return $this->instances[$id];
@@ -82,6 +82,26 @@ final class FakeRuntimeContainer implements ContainerInterface
         }
 
         return $instance;
+    }
+
+    /**
+     * The ids whose definition is a class name, as the real container's `classDefinitions()` lists them.
+     *
+     * @return array<string, string>
+     */
+    #[\Override]
+    public function classDefinitions(): array
+    {
+        $classes = [];
+        foreach ($this->definitions as $id => $concrete) {
+            if (!is_string($concrete)) {
+                continue;
+            }
+
+            $classes[$id] = $concrete;
+        }
+
+        return $classes;
     }
 
     #[\Override]

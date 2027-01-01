@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Commons\Console\Maker\Command;
 
+use Waffle\Commons\Console\Exception\InvalidArgumentException;
 use Waffle\Commons\Console\Maker\AbstractMakerCommand;
 use Waffle\Commons\Console\Maker\Generator\PropertyHookGenerator;
 use Waffle\Commons\Console\Maker\TemplateRenderer;
@@ -44,7 +45,7 @@ final readonly class MakeDtoCommand extends AbstractMakerCommand
         $className = array_shift($positionals);
 
         if ($className === null || mb_trim($className) === '') {
-            throw new \InvalidArgumentException('[ERROR] DTO name is required (e.g. UserRegistrationDto).');
+            throw new InvalidArgumentException('[ERROR] DTO name is required (e.g. UserRegistrationDto).');
         }
         $this->assertValidIdentifier($className);
 
